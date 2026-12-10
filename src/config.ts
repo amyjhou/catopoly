@@ -64,6 +64,8 @@ export const RULES = {
   startingCashChoices: [1000, 1500, 2000],
   defaultQuickDeal: 0,
   defaultRoundLimit: 0,
+  /** House rule: 'auction' (classic) or 'skip' (passing just leaves the cat unowned). */
+  defaultDeclineMode: 'auction' as 'auction' | 'skip',
   /** Railroad-style "nap spot" rent by number owned. */
   napRent: [25, 50, 100, 200],
   /** Utility-style "toy" multiplier of the dice total by number owned. */
@@ -230,7 +232,7 @@ export const AI = {
   defaultDifficulty: 'normal' as Difficulty,
   names: ['Whiskers', 'Mochi', 'Biscuit', 'Pumpkin', 'Noodle', 'Pepper', 'Tofu', 'Clementine'],
   /** Delay before each AI move, so people can follow along (ms). */
-  thinkMs: { easy: 700, normal: 800, hard: 900 } as Record<Difficulty, number>,
+  thinkMs: { easy: 1100, normal: 1100, hard: 1100 } as Record<Difficulty, number>,
   /** Cash an AI tries to keep on hand. */
   reserve: { easy: 300, normal: 150, hard: 100 } as Record<Difficulty, number>,
   /** Chance an easy AI makes a random choice instead of a sensible one. */
@@ -297,9 +299,24 @@ export const AUDIO = {
 
 export const UI = {
   toastMs: 3200,
-  diceRollMs: 650,
-  tokenHopMs: 170,
-  cardShowMs: 3800,
+  /** How long the dice tumble before they land (ms). */
+  diceRollMs: 700,
+  /** Pause after the dice land before the token starts moving (ms). */
+  afterDiceMs: 250,
+  /** Time per space as a token walks around the board (ms). */
+  tokenHopMs: 190,
+  /** Time for a token that jumps (into the tub, backwards) (ms). */
+  tokenJumpMs: 450,
+  /** Pause after a token lands before showing what happened next (ms). */
+  afterLandMs: 300,
+  /** How long a drawn card is shown before its effect plays out (ms). */
+  cardPauseMs: 2000,
+  /** Pause after other events (buys, rent, builds) so people can read them (ms). */
+  eventPauseMs: 350,
+  /** How long the card stays on screen (keep close to cardPauseMs). */
+  cardShowMs: 2100,
+  /** Recent happenings shown in the middle of the board. */
+  recentLines: 3,
   emotes: ['😻', '❤️', '😹', '🙀', '😾', '🐟'],
   emoteMs: 2600,
   bidSteps: [1, 10, 50, 100],
@@ -353,6 +370,10 @@ export const TEXT = {
     roundLimit: 'Game length',
     roundLimitOff: 'Until one cat is left',
     roundLimitValue: (n: number) => `${n} rounds, then richest wins`,
+    declineMode: 'Passing on a cat',
+    declineModeHint: 'House rule: when someone lands on a cat and doesn\'t want it.',
+    declineAuction: 'Auction it',
+    declineSkip: 'Just leave it',
     start: 'Start game',
     needPlayers: 'Add at least one more player.',
     waitingForGuest: 'Waiting for your friend to join…',
@@ -397,12 +418,13 @@ export const TEXT = {
   },
   game: {
     yourTurn: 'Your turn!',
-    theirTurn: (name: string) => `${name}'s turn`,
+    theirTurn: (name: string) => `${name}${name.endsWith('s') ? "'" : "'s"} turn`,
     roll: 'Roll',
     rollAgain: 'Roll again (doubles!)',
     endTurn: 'End turn',
     buy: (price: number) => `Adopt for ${$(price)}`,
     auction: 'Auction',
+    skip: 'Leave it',
     payTub: (fee: number) => `Pay ${$(fee)}`,
     useCard: 'Use skip card',
     rollDoubles: 'Roll for doubles',
@@ -501,6 +523,7 @@ export const TEXT = {
     landed: (name: string, space: string) => `${name} landed on ${space}.`,
     bought: (name: string, space: string, price: number) => `${name} adopted ${space} for ${$(price)}.`,
     declined: (name: string, space: string) => `${name} passed on ${space}. Off to auction!`,
+    skipped: (name: string, space: string) => `${name} left ${space} for someone else.`,
     auctionWon: (name: string, space: string, price: number) => `${name} won ${space} at auction for ${$(price)}.`,
     auctionNone: (space: string) => `Nobody bid on ${space}.`,
     paidRent: (name: string, owner: string, amount: number, space: string) => `${name} paid ${owner} ${$(amount)} to visit ${space}.`,

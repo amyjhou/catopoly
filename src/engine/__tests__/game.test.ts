@@ -91,6 +91,21 @@ describe('engine', () => {
     expect(hard).toBeGreaterThan(80);
   }, 60000);
 
+  it('skip house rule leaves the cat unowned without an auction', () => {
+    let s = createGame(seats(['normal', 'normal']), { startingCash: 1500, quickDeal: 0, roundLimit: 0, declineMode: 'skip' }, 3);
+    for (let i = 0; i < 200 && s.phase !== 'buy'; i++) {
+      const pid = s.players[s.turn].id;
+      s = applyAction(s, pid, s.phase === 'roll' ? { type: 'roll' } : s.phase === 'end' ? { type: 'endTurn' } : { type: 'payDebt' }).state;
+    }
+    expect(s.phase).toBe('buy');
+    const space = s.players[s.turn].pos;
+    const r = applyAction(s, s.players[s.turn].id, { type: 'decline' });
+    expect(r.error).toBeUndefined();
+    expect(r.state.auction).toBeNull();
+    expect(['roll', 'end']).toContain(r.state.phase);
+    expect(r.state.props[space].owner).toBeNull();
+  });
+
   it('keeps money sane', () => {
     const s = createGame(seats(['normal', 'normal']), { startingCash: 1500, quickDeal: 0, roundLimit: 0 }, 5);
     expect(totalMoney(s)).toBe(3000);

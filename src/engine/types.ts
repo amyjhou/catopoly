@@ -75,6 +75,8 @@ export interface GameSettings {
   startingCash: number;
   quickDeal: number;
   roundLimit: number;
+  /** House rule: what happens when someone passes on a cat. Missing = 'auction'. */
+  declineMode?: 'auction' | 'skip';
 }
 
 export interface GameState {

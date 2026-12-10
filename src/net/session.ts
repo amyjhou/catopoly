@@ -2,6 +2,7 @@ import { AI, APP, RULES, TEXT, TOKENS, UI, type Difficulty } from '../config';
 import { aiAction, aiPlayersWithWork, newMemo, type AiMemo } from '../engine/ai';
 import { applyAction, createGame, currentPlayer, getPlayer } from '../engine/game';
 import type { Action, GameSettings, GameState, SeatConfig } from '../engine/types';
+import { animationMs } from '../ui/useAnimator';
 import { ManualLinks, makeRoomCode, roomTransport, type Transport } from './transport';
 
 export type Role = 'local' | 'host' | 'guest';
@@ -58,6 +59,7 @@ const defaultSettings = (): GameSettings => ({
   startingCash: RULES.startingCash,
   quickDeal: RULES.defaultQuickDeal,
   roundLimit: RULES.defaultRoundLimit,
+  declineMode: RULES.defaultDeclineMode,
 });
 
 const rid = () => Math.random().toString(36).slice(2, 10);
@@ -119,6 +121,8 @@ class Session {
   private memos: Record<string, AiMemo> = {};
   private aiTimer: ReturnType<typeof setTimeout> | null = null;
   private emoteSeq = 0;
+  /** When the screen will have finished playing out the latest moves (ms timestamp). */
+  private busyUntil = 0;
   private profile: Profile = loadProfile();
 
   subscribe = (cb: () => void) => {
@@ -326,13 +330,14 @@ class Session {
       return r.error;
     }
     this.set({ game: r.state });
-    this.afterChange();
+    this.afterChange(g.logSeq);
     return undefined;
   }
 
-  private afterChange() {
+  private afterChange(prevSeq?: number) {
     const { game, lobby, role, roomCode, me } = this.snap;
     if (!game) return;
+    if (prevSeq !== undefined) this.busyUntil = Math.max(this.busyUntil, Date.now()) + animationMs(game, prevSeq);
     if (role === 'host') {
       this.broadcast({ t: 'state', host: true, game, lobby });
       save(APP.storageKeys.hostSave, game.phase === 'gameover' ? null : { code: roomCode, lobby, game });
@@ -352,7 +357,7 @@ class Session {
     this.aiTimer = setTimeout(() => {
       this.aiTimer = null;
       this.runAi();
-    }, AI.thinkMs[p.difficulty]);
+    }, Math.max(0, this.busyUntil - Date.now()) + AI.thinkMs[p.difficulty]);
   }
 
   private runAi() {
@@ -367,12 +372,12 @@ class Session {
         const fallback = applyAction(g, pid, fallbackAction(g, pid));
         if (!fallback.error) {
           this.set({ game: fallback.state });
-          this.afterChange();
+          this.afterChange(g.logSeq);
         }
         return;
       }
       this.set({ game: r.state });
-      this.afterChange();
+      this.afterChange(g.logSeq);
       return;
     }
   }

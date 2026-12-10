@@ -254,6 +254,11 @@ export function applyAction(prev: GameState, actorId: string, action: Action): A
     }
     case 'decline': {
       if (!isTurn || s.phase !== 'buy') return fail();
+      if (s.settings.declineMode === 'skip') {
+        log(s, TEXT.log.skipped(actor.name, BOARD[actor.pos].name));
+        finishMove(s);
+        break;
+      }
       log(s, TEXT.log.declined(actor.name, BOARD[actor.pos].name));
       s.phase = 'auction';
       s.auction = { space: actor.pos, bids: Object.fromEntries(activePlayers(s).map((p) => [p.id, null])) };

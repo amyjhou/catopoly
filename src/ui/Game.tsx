@@ -9,6 +9,7 @@ import { Button, Die, Icon, Sheet, useSession } from './common';
 import { Deed } from './Deed';
 import { SoundPanel } from './Home';
 import { AuctionSheet, IncomingTrade, TradeBuilder } from './Trade';
+import { useAnimator, type Animation } from './useAnimator';
 
 /** The local human who needs to act right now, if any. */
 export function actingLocal(snap: Snapshot): string | null {
@@ -41,14 +42,15 @@ export function Game() {
   const viewer = viewerOf(snap);
   const [tile, setTile] = useState<number | null>(null);
   const [sheet, setSheet] = useState<null | 'cats' | 'trade' | 'log' | 'menu' | 'sound'>(null);
-  useGameSounds(g, snap.me);
-  const card = useCardReveal(g);
+  const anim = useAnimator(g);
+  useGameSounds(g, snap.me, anim.revealed);
+  const card = useCardReveal(g, anim.revealed);
 
   return (
     <div className="game">
       <TopBar g={g} snap={snap} onMenu={() => setSheet('menu')} onSound={() => setSheet('sound')} />
       <div className="board-wrap">
-        <Board game={g} onTile={setTile} highlight={tile} center={<Center snap={snap} onShowTile={setTile} />} />
+        <Board game={g} positions={anim.positions} onTile={setTile} highlight={tile} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
         {card && <CardReveal deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} />}
       </div>
       <aside className="side">
@@ -62,7 +64,7 @@ export function Game() {
           </Button>
           {snap.role !== 'local' && <Emotes />}
         </div>
-        <Log g={g} />
+        <Log g={g} revealed={anim.revealed} />
       </aside>
 
       {tile !== null && (
@@ -85,7 +87,7 @@ export function Game() {
           </div>
         </Sheet>
       )}
-      <Prompts snap={snap} />
+      {anim.settled && <Prompts snap={snap} />}
       {g.phase === 'gameover' && <GameOver g={g} />}
     </div>
   );
@@ -109,27 +111,18 @@ function TopBar({ g, snap, onMenu, onSound }: { g: GameState; snap: Snapshot; on
   );
 }
 
-function Center({ snap, onShowTile }: { snap: Snapshot; onShowTile: (i: number) => void }) {
+function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; onShowTile: (i: number) => void }) {
   const g = snap.game!;
   const cur = currentPlayer(g);
   const acting = actingLocal(snap);
   const myTurn = acting === cur.id;
-  const [rolling, setRolling] = useState(false);
-  const lastRoll = useRef(g.rollId);
-
-  useEffect(() => {
-    if (g.rollId === lastRoll.current) return;
-    lastRoll.current = g.rollId;
-    setRolling(true);
-    const id = setTimeout(() => setRolling(false), UI.diceRollMs);
-    return () => clearTimeout(id);
-  }, [g.rollId]);
-
-  const latest = [...g.log].reverse().find((l) => l.text)?.text ?? '';
+  const rolling = anim.rolling;
+  const recent = g.log.filter((l) => l.text && l.id <= anim.revealed).slice(-UI.recentLines);
   const act = (a: Parameters<typeof session.act>[1]) => acting && session.act(acting, a);
 
   let controls: React.ReactNode = null;
   if (g.phase === 'gameover') controls = null;
+  else if (!anim.settled) controls = <p className="center-msg muted">{cur.kind === 'ai' ? TEXT.game.aiThinking(cur.name) : '\u00a0'}</p>;
   else if (g.phase === 'debt' && g.debt && acting === g.debt.player) {
     const p = getPlayer(g, g.debt.player)!;
     controls = (
@@ -177,7 +170,7 @@ function Center({ snap, onShowTile }: { snap: Snapshot; onShowTile: (i: number) 
             {TEXT.game.buy(price)}
           </Button>
           <Button kind="secondary" onClick={() => act({ type: 'decline' })}>
-            {TEXT.game.auction}
+            {g.settings.declineMode === 'skip' ? TEXT.game.skip : TEXT.game.auction}
           </Button>
         </div>
       </div>
@@ -215,9 +208,13 @@ function Center({ snap, onShowTile }: { snap: Snapshot; onShowTile: (i: number) 
         </span>
       </div>
       <div className="center-controls">{controls}</div>
-      <p className="ticker" aria-live="polite">
-        {latest}
-      </p>
+      <ol className="recent" aria-live="polite">
+        {recent.map((l, k) => (
+          <li key={l.id} className={k === recent.length - 1 ? 'newest' : ''}>
+            {l.text}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -295,8 +292,8 @@ function Emotes() {
   );
 }
 
-function Log({ g }: { g: GameState }) {
-  const lines = g.log.filter((l) => l.text).slice(-30).reverse();
+function Log({ g, revealed }: { g: GameState; revealed: number }) {
+  const lines = g.log.filter((l) => l.text && l.id <= revealed).slice(-30).reverse();
   return (
     <details className="log" open>
       <summary>{TEXT.game.log}</summary>
@@ -397,16 +394,18 @@ function GameOver({ g }: { g: GameState }) {
   );
 }
 
-function useCardReveal(g: GameState) {
-  const [shown, setShown] = useState<GameState['lastCard']>(null);
-  const seen = useRef(g.lastCard?.id ?? 0);
+function useCardReveal(g: GameState, revealed: number) {
+  const [shown, setShown] = useState<{ deck: 'lucky' | 'oops'; card: number; player: string } | null>(null);
+  const seen = useRef(revealed);
   useEffect(() => {
-    if (!g.lastCard || g.lastCard.id === seen.current) return;
-    seen.current = g.lastCard.id;
-    setShown(g.lastCard);
+    const fresh = g.log.filter((l) => l.id > seen.current && l.id <= revealed);
+    seen.current = Math.max(seen.current, revealed);
+    const c = fresh.reverse().find((l) => l.event?.kind === 'card')?.event;
+    if (!c || c.kind !== 'card') return;
+    setShown({ deck: c.deck, card: c.card, player: c.player });
     const id = setTimeout(() => setShown(null), UI.cardShowMs);
     return () => clearTimeout(id);
-  }, [g.lastCard]);
+  }, [revealed, g.log]);
   return shown;
 }
 
@@ -426,13 +425,13 @@ function CardReveal({ deck, index, player }: { deck: 'lucky' | 'oops'; index: nu
   );
 }
 
-/** Plays sounds for new things that happen in the game log. */
-function useGameSounds(g: GameState, me: string[]) {
-  const last = useRef(g.logSeq);
+/** Plays sounds as things happen on screen. */
+function useGameSounds(g: GameState, me: string[], revealed: number) {
+  const last = useRef(revealed);
   const lastTurn = useRef(g.turn);
   useEffect(() => {
-    const fresh = g.log.filter((l) => l.id > last.current);
-    last.current = g.logSeq;
+    const fresh = g.log.filter((l) => l.id > last.current && l.id <= revealed);
+    last.current = Math.max(last.current, revealed);
     const sounds = new Set<Parameters<typeof play>[0]>();
     for (const l of fresh) {
       const e = l.event;
@@ -447,7 +446,7 @@ function useGameSounds(g: GameState, me: string[]) {
       if (e.kind === 'gameover') sounds.add('win');
       if (e.kind === 'cash' && me.includes(e.player)) sounds.add(e.delta > 0 ? 'coin' : 'pay');
     }
-    if (g.turn !== lastTurn.current) {
+    if (g.turn !== lastTurn.current && revealed >= g.logSeq) {
       lastTurn.current = g.turn;
       if (me.includes(g.players[g.turn].id) && g.players[g.turn].kind === 'human') sounds.add('turn');
     }
@@ -456,5 +455,5 @@ function useGameSounds(g: GameState, me: string[]) {
       setTimeout(() => play(s), delay);
       delay += 120;
     }
-  }, [g.logSeq, g.turn, g.log, g.players, me]);
+  }, [revealed, g.logSeq, g.turn, g.log, g.players, me]);
 }

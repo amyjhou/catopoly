@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BOARD, GROUPS, TEXT, UI, money } from '../config';
+import type { ReactNode } from 'react';
+import { BOARD, GROUPS, TEXT, money } from '../config';
 import { own } from '../engine/game';
 import type { GameState } from '../engine/types';
-import { play } from '../audio/audio';
 import { Icon } from './common';
 
 const CORNER = 1.6;
@@ -28,41 +27,7 @@ function centerOf(i: number) {
   return { x: ((offset(col) + span(col) / 2) / TOTAL) * 100, y: ((offset(row) + span(row) / 2) / TOTAL) * 100 };
 }
 
-/** Animates each token one space at a time toward its real position. */
-function useTokenPositions(g: GameState): Record<string, number> {
-  const [shown, setShown] = useState<Record<string, number>>(() => Object.fromEntries(g.players.map((p) => [p.id, p.pos])));
-  const target = useRef(g);
-  target.current = g;
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setShown((prev) => {
-        const g = target.current;
-        let changed = false;
-        const next = { ...prev };
-        for (const p of g.players) {
-          const cur = prev[p.id] ?? p.pos;
-          if (cur === p.pos) continue;
-          changed = true;
-          // Jumps (tub, moving backwards) skip straight there.
-          const lastMove = [...g.log].reverse().find((l) => l.event?.kind === 'move' && l.event.player === p.id)?.event;
-          const forward = (p.pos - cur + 40) % 40;
-          if ((lastMove && lastMove.kind === 'move' && lastMove.direct) || forward > 12) next[p.id] = p.pos;
-          else {
-            next[p.id] = (cur + 1) % 40;
-            play('step');
-          }
-        }
-        return changed ? next : prev;
-      });
-    }, UI.tokenHopMs);
-    return () => clearInterval(id);
-  }, []);
-  return shown;
-}
-
-export function Board({ game, onTile, center, highlight }: { game: GameState; onTile: (i: number) => void; center: ReactNode; highlight?: number | null }) {
-  const positions = useTokenPositions(game);
+export function Board({ game, positions, onTile, center, highlight }: { game: GameState; positions: Record<string, number>; onTile: (i: number) => void; center: ReactNode; highlight?: number | null }) {
   const active = game.players.filter((p) => !p.bankrupt);
   const current = game.players[game.turn];
 

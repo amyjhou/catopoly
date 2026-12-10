@@ -125,6 +125,17 @@ export function Setup() {
         <Option label={TEXT.setup.startingCash} disabled={!canEdit} value={lobby.settings.startingCash} choices={RULES.startingCashChoices} format={money} onChange={(v) => session.setSettings({ startingCash: v })} />
         <Option label={TEXT.setup.quickDeal} hint={TEXT.setup.quickDealHint} disabled={!canEdit} value={lobby.settings.quickDeal} choices={RULES.quickDealChoices} format={(n) => (n ? TEXT.setup.quickDealValue(n) : TEXT.setup.quickDealOff)} onChange={(v) => session.setSettings({ quickDeal: v })} />
         <Option label={TEXT.setup.roundLimit} disabled={!canEdit} value={lobby.settings.roundLimit} choices={RULES.roundLimitChoices} format={(n) => (n ? TEXT.setup.roundLimitValue(n) : TEXT.setup.roundLimitOff)} onChange={(v) => session.setSettings({ roundLimit: v })} />
+        <div className="option">
+          <div className="option-label">{TEXT.setup.declineMode}</div>
+          <div className="muted small">{TEXT.setup.declineModeHint}</div>
+          <div className="chips">
+            {(['auction', 'skip'] as const).map((m) => (
+              <button key={m} disabled={!canEdit} className={`chip ${(lobby.settings.declineMode ?? 'auction') === m ? 'on' : ''}`} onClick={() => session.setSettings({ declineMode: m })}>
+                {m === 'auction' ? TEXT.setup.declineAuction : TEXT.setup.declineSkip}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       <div className="sticky-cta">
