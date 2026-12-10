@@ -1,0 +1,460 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BOARD, DECKS, GROUPS, RULES, TEXT, UI, money } from '../config';
+import { currentPlayer, getPlayer, netWorth, priceOf, propsOf } from '../engine/game';
+import type { GameState, Player } from '../engine/types';
+import { play } from '../audio/audio';
+import { session, type Snapshot } from '../net/session';
+import { Board } from './Board';
+import { Button, Die, Icon, Sheet, useSession } from './common';
+import { Deed } from './Deed';
+import { SoundPanel } from './Home';
+import { AuctionSheet, IncomingTrade, TradeBuilder } from './Trade';
+
+/** The local human who needs to act right now, if any. */
+export function actingLocal(snap: Snapshot): string | null {
+  const g = snap.game;
+  if (!g || g.phase === 'gameover') return null;
+  const mine = snap.me.filter((id) => getPlayer(g, id)?.kind === 'human' && !getPlayer(g, id)?.bankrupt);
+  if (g.trade && mine.includes(g.trade.to)) return g.trade.to;
+  if (g.phase === 'auction' && g.auction) {
+    const bidder = g.players.find((p) => mine.includes(p.id) && g.auction!.bids[p.id] === null);
+    if (bidder) return bidder.id;
+  }
+  if (g.phase === 'debt' && g.debt && mine.includes(g.debt.player)) return g.debt.player;
+  const cur = currentPlayer(g);
+  return mine.includes(cur.id) ? cur.id : null;
+}
+
+/** Whose cats/trade view we show on this device. */
+function viewerOf(snap: Snapshot): string | null {
+  const g = snap.game!;
+  const acting = actingLocal(snap);
+  if (acting) return acting;
+  const mine = snap.me.filter((id) => getPlayer(g, id) && !getPlayer(g, id)!.bankrupt);
+  const cur = currentPlayer(g);
+  return mine.includes(cur.id) ? cur.id : (mine[0] ?? null);
+}
+
+export function Game() {
+  const snap = useSession();
+  const g = snap.game!;
+  const viewer = viewerOf(snap);
+  const [tile, setTile] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<null | 'cats' | 'trade' | 'log' | 'menu' | 'sound'>(null);
+  useGameSounds(g, snap.me);
+  const card = useCardReveal(g);
+
+  return (
+    <div className="game">
+      <TopBar g={g} snap={snap} onMenu={() => setSheet('menu')} onSound={() => setSheet('sound')} />
+      <div className="board-wrap">
+        <Board game={g} onTile={setTile} highlight={tile} center={<Center snap={snap} onShowTile={setTile} />} />
+        {card && <CardReveal deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} />}
+      </div>
+      <aside className="side">
+        <Players g={g} snap={snap} />
+        <div className="side-actions">
+          <Button kind="secondary" disabled={!viewer} onClick={() => setSheet('cats')}>
+            <Icon name="cat" size={22} /> {TEXT.game.myCats}
+          </Button>
+          <Button kind="secondary" disabled={!viewer || !!g.trade || g.phase === 'auction' || g.phase === 'gameover'} onClick={() => setSheet('trade')}>
+            <Icon name="handshake" size={22} /> {TEXT.game.trade}
+          </Button>
+          {snap.role !== 'local' && <Emotes />}
+        </div>
+        <Log g={g} />
+      </aside>
+
+      {tile !== null && (
+        <Sheet onClose={() => setTile(null)}>
+          <Deed game={g} space={tile} viewer={viewer} />
+        </Sheet>
+      )}
+      {sheet === 'cats' && viewer && <MyCats g={g} viewer={viewer} onClose={() => setSheet(null)} onTile={(i) => setTile(i)} />}
+      {sheet === 'trade' && viewer && <TradeBuilder g={g} viewer={viewer} onClose={() => setSheet(null)} />}
+      {sheet === 'sound' && <SoundPanel onClose={() => setSheet(null)} />}
+      {sheet === 'menu' && (
+        <Sheet title={TEXT.game.menu} onClose={() => setSheet(null)}>
+          <div className="stack">
+            <Button kind="secondary" onClick={() => setSheet('sound')}>
+              {TEXT.home.settings}
+            </Button>
+            <Button kind="danger" onClick={() => confirm(TEXT.game.leaveConfirm) && session.leave()}>
+              {TEXT.game.leave}
+            </Button>
+          </div>
+        </Sheet>
+      )}
+      <Prompts snap={snap} />
+      {g.phase === 'gameover' && <GameOver g={g} />}
+    </div>
+  );
+}
+
+function TopBar({ g, snap, onMenu, onSound }: { g: GameState; snap: Snapshot; onMenu: () => void; onSound: () => void }) {
+  return (
+    <header className="topbar">
+      <button className="icon-btn" aria-label={TEXT.aria.menu} onClick={onMenu}>
+        ☰
+      </button>
+      <div className="topbar-mid">
+        <span className="round">{TEXT.game.round(g.round, g.settings.roundLimit)}</span>
+        {snap.roomCode && <span className="muted small">{TEXT.misc.hostCode(snap.roomCode)}</span>}
+        {snap.net === 'hostAway' && <span className="tag warn">{TEXT.room.hostLeft}</span>}
+      </div>
+      <button className="icon-btn" aria-label={TEXT.aria.soundToggle} onClick={onSound}>
+        <Icon name="musical_note" size={22} />
+      </button>
+    </header>
+  );
+}
+
+function Center({ snap, onShowTile }: { snap: Snapshot; onShowTile: (i: number) => void }) {
+  const g = snap.game!;
+  const cur = currentPlayer(g);
+  const acting = actingLocal(snap);
+  const myTurn = acting === cur.id;
+  const [rolling, setRolling] = useState(false);
+  const lastRoll = useRef(g.rollId);
+
+  useEffect(() => {
+    if (g.rollId === lastRoll.current) return;
+    lastRoll.current = g.rollId;
+    setRolling(true);
+    const id = setTimeout(() => setRolling(false), UI.diceRollMs);
+    return () => clearTimeout(id);
+  }, [g.rollId]);
+
+  const latest = [...g.log].reverse().find((l) => l.text)?.text ?? '';
+  const act = (a: Parameters<typeof session.act>[1]) => acting && session.act(acting, a);
+
+  let controls: React.ReactNode = null;
+  if (g.phase === 'gameover') controls = null;
+  else if (g.phase === 'debt' && g.debt && acting === g.debt.player) {
+    const p = getPlayer(g, g.debt.player)!;
+    controls = (
+      <>
+        <p className="center-msg warn">{TEXT.game.debt(g.debt.amount)}</p>
+        <div className="row center">
+          <Button disabled={p.cash < g.debt.amount} onClick={() => act({ type: 'payDebt' })}>
+            {TEXT.game.payDebt}
+          </Button>
+          <Button kind="danger" onClick={() => confirm(TEXT.game.bankruptConfirm) && act({ type: 'bankrupt' })}>
+            {TEXT.game.bankrupt}
+          </Button>
+        </div>
+      </>
+    );
+  } else if (myTurn && g.phase === 'roll') {
+    controls = (
+      <div className="row center">
+        {cur.inTub ? (
+          <>
+            <Button onClick={() => act({ type: 'roll' })}>{TEXT.game.rollDoubles}</Button>
+            <Button kind="secondary" disabled={cur.cash < RULES.tubFee} onClick={() => act({ type: 'payTub' })}>
+              {TEXT.game.payTub(RULES.tubFee)}
+            </Button>
+            {cur.skipCards > 0 && (
+              <Button kind="secondary" onClick={() => act({ type: 'useCard' })}>
+                {TEXT.game.useCard}
+              </Button>
+            )}
+          </>
+        ) : (
+          <Button className="big" onClick={() => act({ type: 'roll' })}>
+            {g.extraRoll ? TEXT.game.rollAgain : TEXT.game.roll}
+          </Button>
+        )}
+      </div>
+    );
+  } else if (myTurn && g.phase === 'buy') {
+    const price = priceOf(cur.pos);
+    controls = (
+      <div className="buy-box">
+        <BuyInfo g={g} space={cur.pos} onClick={() => onShowTile(cur.pos)} />
+        <div className="row center">
+          <Button disabled={cur.cash < price} onClick={() => act({ type: 'buy' })}>
+            {TEXT.game.buy(price)}
+          </Button>
+          <Button kind="secondary" onClick={() => act({ type: 'decline' })}>
+            {TEXT.game.auction}
+          </Button>
+        </div>
+      </div>
+    );
+  } else if (myTurn && g.phase === 'end') {
+    controls = (
+      <div className="row center">
+        <Button className="big" onClick={() => act({ type: 'endTurn' })}>
+          {TEXT.game.endTurn}
+        </Button>
+      </div>
+    );
+  } else {
+    const waitingOn = g.phase === 'debt' && g.debt ? getPlayer(g, g.debt.player)! : cur;
+    controls = <p className="center-msg muted">{waitingOn.kind === 'ai' ? TEXT.game.aiThinking(waitingOn.name) : TEXT.game.waiting(waitingOn.name)}</p>;
+  }
+
+  return (
+    <div className="center">
+      <div className="center-top">
+        <div className={`turn-pill ${myTurn ? 'mine' : ''}`} style={{ ['--pc' as string]: cur.color }}>
+          <Icon name={cur.token} size={24} />
+          <span>{myTurn ? TEXT.game.yourTurn : TEXT.game.theirTurn(cur.name)}</span>
+        </div>
+        {cur.inTub && <div className="muted small">{TEXT.game.inTub(cur.tubTries, RULES.maxTubTurns)}</div>}
+      </div>
+      <div className={`dice ${g.phase === 'buy' && myTurn ? 'small' : ''}`} aria-label={TEXT.aria.dice(g.dice[0], g.dice[1])}>
+        <Die value={g.dice[0]} rolling={rolling} />
+        <Die value={g.dice[1]} rolling={rolling} />
+      </div>
+      <div className={`pot ${g.phase === 'buy' && myTurn ? 'hide-short' : ''}`} title={TEXT.game.potHint}>
+        <Icon name="herb" size={20} />
+        <span>
+          {TEXT.game.pot}: <strong>{money(g.pot)}</strong>
+        </span>
+      </div>
+      <div className="center-controls">{controls}</div>
+      <p className="ticker" aria-live="polite">
+        {latest}
+      </p>
+    </div>
+  );
+}
+
+function BuyInfo({ g, space, onClick }: { g: GameState; space: number; onClick: () => void }) {
+  const d = BOARD[space];
+  const color = d.kind === 'cat' ? GROUPS[d.group].color : 'var(--cream-2)';
+  const rent = d.kind === 'cat' ? d.rent[0] : d.kind === 'nap' ? RULES.napRent[0] : null;
+  return (
+    <button className="buy-info" onClick={onClick} style={{ ['--gc' as string]: color }}>
+      <span className="buy-info-name">
+        {'icon' in d && <Icon name={d.icon} size={20} />} {d.name}
+      </span>
+      <span className="muted small">
+        {rent !== null ? `${TEXT.deed.rent} ${money(rent)}` : TEXT.deed.toyRent1} · {TEXT.game.cash} {money(getPlayer(g, g.players[g.turn].id)!.cash)}
+      </span>
+    </button>
+  );
+}
+
+function Players({ g, snap }: { g: GameState; snap: Snapshot }) {
+  const cur = currentPlayer(g);
+  return (
+    <ul className="players">
+      {g.players.map((p) => {
+        const emote = snap.emotes.filter((e) => e.pid === p.id).at(-1);
+        const offline = snap.role !== 'local' && p.kind === 'human' && snap.online[p.id] === false;
+        return (
+          <li key={p.id} className={`player ${p.id === cur.id ? 'current' : ''} ${p.bankrupt ? 'out' : ''}`} style={{ ['--pc' as string]: p.color }}>
+            <Icon name={p.token} size={34} />
+            <div className="player-main">
+              <div className="player-name">
+                {p.name}
+                {snap.me.includes(p.id) && snap.role !== 'local' && <span className="muted"> {TEXT.misc.yourSeat}</span>}
+              </div>
+              <div className="player-sub">
+                {p.kind === 'ai' && <span className="tag">{TEXT.misc.aiBadge(TEXT.setup.difficultyNames[p.difficulty])}</span>}
+                {offline && <span className="tag warn">{TEXT.game.offline}</span>}
+                {p.inTub && <Icon name="bathtub" size={16} />}
+                {p.skipCards > 0 && <span className="tag">{TEXT.game.tubCards(p.skipCards)}</span>}
+              </div>
+            </div>
+            <div className="player-cash">
+              <strong>{money(p.cash)}</strong>
+              <span className="muted small">{propsOf(g, p.id).length} <Icon name="cat" size={12} /></span>
+            </div>
+            {emote && (
+              <span key={emote.id} className="emote-bubble">
+                {emote.emoji}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Emotes() {
+  return (
+    <div className="emotes" aria-label={TEXT.game.emote}>
+      {UI.emotes.map((e) => (
+        <button
+          key={e}
+          className="emote-btn"
+          onClick={() => {
+            play(e === UI.emotes[0] ? 'meow' : 'pop');
+            session.emote(e);
+          }}
+        >
+          {e}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Log({ g }: { g: GameState }) {
+  const lines = g.log.filter((l) => l.text).slice(-30).reverse();
+  return (
+    <details className="log" open>
+      <summary>{TEXT.game.log}</summary>
+      <ol>
+        {lines.map((l) => (
+          <li key={l.id}>{l.text}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function MyCats({ g, viewer, onClose, onTile }: { g: GameState; viewer: string; onClose: () => void; onTile: (i: number) => void }) {
+  const mine = propsOf(g, viewer);
+  const p = getPlayer(g, viewer)!;
+  return (
+    <Sheet title={`${TEXT.game.myCats} · ${money(p.cash)}`} onClose={onClose} wide>
+      {mine.length === 0 && <p className="muted">{TEXT.game.noCats}</p>}
+      <ul className="cat-list">
+        {mine.map((i) => {
+          const d = BOARD[i];
+          const o = g.props[i];
+          return (
+            <li key={i}>
+              <button className="cat-row" onClick={() => onTile(i)}>
+                <span className="swatch" style={{ background: d.kind === 'cat' ? GROUPS[d.group].color : 'var(--cream-2)' }} />
+                <span className="cat-name">{d.name}</span>
+                <span className="muted small">
+                  {TEXT.deed.level(o.houses)} {o.mortgaged && TEXT.game.mortgaged}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted small">
+        {TEXT.game.netWorth}: {money(netWorth(g, viewer))}
+      </p>
+    </Sheet>
+  );
+}
+
+/** Modal prompts: auctions and incoming trades for players on this device. */
+function Prompts({ snap }: { snap: Snapshot }) {
+  const g = snap.game!;
+  const acting = actingLocal(snap);
+  if (!acting) {
+    // Outgoing trade waiting on someone else.
+    const mineOut = g.trade && snap.me.includes(g.trade.from);
+    if (mineOut) {
+      const to = getPlayer(g, g.trade!.to)!;
+      return (
+        <div className="banner">
+          <span>{TEXT.trade.pending(to.name)}</span>
+          <Button kind="ghost" onClick={() => session.act(g.trade!.from, { type: 'cancelTrade' })}>
+            {TEXT.trade.withdraw}
+          </Button>
+        </div>
+      );
+    }
+    if (g.phase === 'auction' && g.auction && snap.me.some((id) => g.auction!.bids[id] !== undefined && g.auction!.bids[id] !== null)) {
+      return <div className="banner">{TEXT.auction.waiting}</div>;
+    }
+    return null;
+  }
+  if (g.trade && g.trade.to === acting) return <IncomingTrade g={g} viewer={acting} />;
+  if (g.phase === 'auction' && g.auction && g.auction.bids[acting] === null) {
+    const localHumans = snap.me.filter((id) => getPlayer(g, id)?.kind === 'human').length;
+    return <AuctionSheet key={acting} g={g} viewer={acting} passDevice={localHumans > 1} />;
+  }
+  return null;
+}
+
+function GameOver({ g }: { g: GameState }) {
+  const winner = g.winner ? getPlayer(g, g.winner) : undefined;
+  const ranked = useMemo(() => [...g.players].sort((a, b) => netWorth(g, b.id) - netWorth(g, a.id)), [g]);
+  return (
+    <Sheet>
+      <div className="gameover">
+        <Icon name="trophy" size={80} />
+        {winner && (
+          <>
+            <Icon name={winner.token} size={64} />
+            <h2>{TEXT.game.winner(winner.name)}</h2>
+            <p className="muted">{TEXT.game.winnerSub}</p>
+          </>
+        )}
+        <ol className="ranking">
+          {ranked.map((p) => (
+            <li key={p.id}>
+              <Icon name={p.token} size={22} /> {p.name} — {money(netWorth(g, p.id))}
+            </li>
+          ))}
+        </ol>
+        <Button onClick={() => session.goHome()}>{TEXT.game.playAgain}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+function useCardReveal(g: GameState) {
+  const [shown, setShown] = useState<GameState['lastCard']>(null);
+  const seen = useRef(g.lastCard?.id ?? 0);
+  useEffect(() => {
+    if (!g.lastCard || g.lastCard.id === seen.current) return;
+    seen.current = g.lastCard.id;
+    setShown(g.lastCard);
+    const id = setTimeout(() => setShown(null), UI.cardShowMs);
+    return () => clearTimeout(id);
+  }, [g.lastCard]);
+  return shown;
+}
+
+function CardReveal({ deck, index, player }: { deck: 'lucky' | 'oops'; index: number; player: Player }) {
+  const d = DECKS[deck];
+  return (
+    <div className={`card-reveal deck-${deck}`} role="status">
+      <div className="card-face">
+        <Icon name={d.icon} size={44} />
+        <div className="card-deck">{d.name}</div>
+        <p>{d.cards[index].text}</p>
+        <div className="card-who">
+          <Icon name={player.token} size={20} /> {player.name}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Plays sounds for new things that happen in the game log. */
+function useGameSounds(g: GameState, me: string[]) {
+  const last = useRef(g.logSeq);
+  const lastTurn = useRef(g.turn);
+  useEffect(() => {
+    const fresh = g.log.filter((l) => l.id > last.current);
+    last.current = g.logSeq;
+    const sounds = new Set<Parameters<typeof play>[0]>();
+    for (const l of fresh) {
+      const e = l.event;
+      if (!e) continue;
+      if (e.kind === 'roll') sounds.add('dice');
+      if (e.kind === 'buy') sounds.add('buy');
+      if (e.kind === 'card') sounds.add('card');
+      if (e.kind === 'tub') sounds.add('splash');
+      if (e.kind === 'build') sounds.add('build');
+      if (e.kind === 'pot') sounds.add('coin');
+      if (e.kind === 'trade') sounds.add('coin');
+      if (e.kind === 'gameover') sounds.add('win');
+      if (e.kind === 'cash' && me.includes(e.player)) sounds.add(e.delta > 0 ? 'coin' : 'pay');
+    }
+    if (g.turn !== lastTurn.current) {
+      lastTurn.current = g.turn;
+      if (me.includes(g.players[g.turn].id) && g.players[g.turn].kind === 'human') sounds.add('turn');
+    }
+    let delay = 0;
+    for (const s of sounds) {
+      setTimeout(() => play(s), delay);
+      delay += 120;
+    }
+  }, [g.logSeq, g.turn, g.log, g.players, me]);
+}

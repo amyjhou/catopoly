@@ -1,0 +1,145 @@
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { TEXT, TOKENS } from '../config';
+import { play } from '../audio/audio';
+import { session } from '../net/session';
+
+export const icon = (name: string) => `${import.meta.env.BASE_URL}icons/${name}.svg`;
+
+export function Icon({ name, size, className, alt = '' }: { name: string; size?: number | string; className?: string; alt?: string }) {
+  return <img src={icon(name)} alt={alt} className={`icon ${className ?? ''}`} style={size ? { width: size, height: size } : undefined} draggable={false} />;
+}
+
+export function useSession() {
+  return useSyncExternalStore(session.subscribe, session.get);
+}
+
+export function Button({
+  children,
+  onClick,
+  kind = 'primary',
+  disabled,
+  className,
+  title,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  kind?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  disabled?: boolean;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      className={`btn btn-${kind} ${className ?? ''}`}
+      disabled={disabled}
+      onClick={() => {
+        play('tap');
+        onClick?.();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+const PIPS: Record<number, [number, number][]> = {
+  1: [[50, 50]],
+  2: [[28, 28], [72, 72]],
+  3: [[28, 28], [50, 50], [72, 72]],
+  4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+  5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]],
+  6: [[28, 26], [72, 26], [28, 50], [72, 50], [28, 74], [72, 74]],
+};
+
+export function Die({ value, rolling }: { value: number; rolling: boolean }) {
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    if (!rolling) {
+      setShown(value);
+      return;
+    }
+    const id = setInterval(() => setShown(1 + Math.floor(Math.random() * 6)), 70);
+    return () => clearInterval(id);
+  }, [rolling, value]);
+  return (
+    <svg viewBox="0 0 100 100" className={`die ${rolling ? 'rolling' : ''}`}>
+      <rect x="4" y="4" width="92" height="92" rx="22" className="die-face" />
+      {PIPS[shown].map(([x, y], i) => (
+        // Paw-print pips: a toe bean cluster for each pip.
+        <g key={i} transform={`translate(${x} ${y})`} className="pip">
+          <ellipse cx="0" cy="2" rx="7" ry="6" />
+          <circle cx="-6" cy="-6" r="2.6" />
+          <circle cx="0" cy="-8.5" r="2.6" />
+          <circle cx="6" cy="-6" r="2.6" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export function Sheet({ children, onClose, title, wide }: { children: ReactNode; onClose?: () => void; title?: ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    if (!onClose) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className={`sheet ${wide ? 'sheet-wide' : ''}`} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-grip" />
+        {(title || onClose) && (
+          <div className="sheet-head">
+            <h2>{title}</h2>
+            {onClose && (
+              <button className="icon-btn" aria-label={TEXT.aria.close} onClick={onClose}>
+                ✕
+              </button>
+            )}
+          </div>
+        )}
+        <div className="sheet-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function TokenPicker({ value, onChange, taken = [] }: { value: string; onChange: (t: string) => void; taken?: string[] }) {
+  return (
+    <div className="token-picker">
+      {TOKENS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          className={`token-choice ${value === t.id ? 'selected' : ''}`}
+          disabled={taken.includes(t.id) && value !== t.id}
+          aria-label={TEXT.aria.token(t.label)}
+          aria-pressed={value === t.id}
+          onClick={() => {
+            play('pop');
+            onChange(t.id);
+          }}
+        >
+          <Icon name={t.id} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}
