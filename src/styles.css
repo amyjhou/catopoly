@@ -646,9 +646,33 @@ textarea {
   text-align: center;
 }
 .tile-name {
-  display: none;
+  display: block;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  font-size: max(5.5px, 1.3cqw);
+  line-height: 1.05;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+@container (max-width: 559px) {
+  .tile-body {
+    gap: 0.15cqw;
+    padding: 0.2cqw 0.15cqw;
+  }
+  .tile-icon {
+    width: 2.6cqw;
+    height: 2.6cqw;
+  }
+  .tile-price {
+    font-size: max(5.5px, 1.3cqw);
+  }
+  /* Side spaces are short, so their names need the room more than the icon. */
+  .tile-left.kind-nap .tile-icon,
+  .tile-left.kind-toy .tile-icon,
+  .tile-right.kind-nap .tile-icon,
+  .tile-right.kind-tax .tile-icon {
+    display: none;
+  }
 }
 .tile-price {
   font-weight: 800;
@@ -700,7 +724,7 @@ textarea {
 }
 @container (min-width: 560px) {
   .tile-name {
-    display: block;
+    font-size: 1.45cqw;
   }
   .tile-icon {
     width: 2.8cqw;
