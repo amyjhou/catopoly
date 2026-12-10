@@ -44,14 +44,14 @@ export function Game() {
   const [sheet, setSheet] = useState<null | 'cats' | 'trade' | 'log' | 'menu' | 'sound'>(null);
   const anim = useAnimator(g);
   useGameSounds(g, snap.me, anim.revealed);
-  const card = useCardReveal(g, anim.revealed);
+  const { card, dismiss: dismissCard } = useCardReveal(g, anim.revealed);
 
   return (
     <div className="game">
       <TopBar g={g} snap={snap} onMenu={() => setSheet('menu')} onSound={() => setSheet('sound')} />
       <div className="board-wrap">
         <Board game={g} positions={anim.positions} onTile={setTile} highlight={tile} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
-        {card && <CardReveal deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} />}
+        {card && <CardReveal deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} onClose={dismissCard} />}
       </div>
       <aside className="side">
         <Players g={g} snap={snap} />
@@ -397,22 +397,25 @@ function GameOver({ g }: { g: GameState }) {
 function useCardReveal(g: GameState, revealed: number) {
   const [shown, setShown] = useState<{ deck: 'lucky' | 'oops'; card: number; player: string } | null>(null);
   const seen = useRef(revealed);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const fresh = g.log.filter((l) => l.id > seen.current && l.id <= revealed);
     seen.current = Math.max(seen.current, revealed);
     const c = fresh.reverse().find((l) => l.event?.kind === 'card')?.event;
     if (!c || c.kind !== 'card') return;
     setShown({ deck: c.deck, card: c.card, player: c.player });
-    const id = setTimeout(() => setShown(null), UI.cardShowMs);
-    return () => clearTimeout(id);
+    // The hide timer lives outside the effect so later game updates can't cancel it.
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setShown(null), UI.cardShowMs);
   }, [revealed, g.log]);
-  return shown;
+  useEffect(() => () => void (hideTimer.current && clearTimeout(hideTimer.current)), []);
+  return { card: shown, dismiss: () => setShown(null) };
 }
 
-function CardReveal({ deck, index, player }: { deck: 'lucky' | 'oops'; index: number; player: Player }) {
+function CardReveal({ deck, index, player, onClose }: { deck: 'lucky' | 'oops'; index: number; player: Player; onClose: () => void }) {
   const d = DECKS[deck];
   return (
-    <div className={`card-reveal deck-${deck}`} role="status">
+    <div className={`card-reveal deck-${deck}`} role="status" onClick={onClose}>
       <div className="card-face">
         <Icon name={d.icon} size={44} />
         <div className="card-deck">{d.name}</div>

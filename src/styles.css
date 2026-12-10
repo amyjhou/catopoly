@@ -929,8 +929,8 @@ textarea {
   inset: 0;
   display: grid;
   place-items: center;
-  pointer-events: none;
   z-index: 5;
+  cursor: pointer;
 }
 .card-face {
   width: min(70%, 320px);
