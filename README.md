@@ -34,7 +34,7 @@ Code map:
 
 ### Adding music files
 
-Drop `.mp3`/`.ogg` files into `public/music/` and list them in `AUDIO.tracks` in `src/config.ts` (with title, artist, license and source URL so they appear on the Credits screen). With no tracks listed, the built-in generative lo-fi plays.
+The game ships five CC0 tracks from HoliznaCC0's *Winter Lofi* album in `public/music/` (see `CREDITS.txt` there). To add or swap tracks, drop `.mp3` files into `public/music/` and list them in `AUDIO.tracks` in `src/config.ts` (with title, artist, license and source URL so they appear on the Credits screen). With no tracks listed, a built-in generated lo-fi loop plays instead.
 
 ## Deploy
 
@@ -45,6 +45,7 @@ Drop `.mp3`/`.ogg` files into `public/music/` and list them in `AUDIO.tracks` in
 - Cat and icon art: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, MIT (license in `public/icons/`).
 - Fonts: Fredoka and Nunito, SIL Open Font License 1.1.
 - Networking: [Trystero](https://github.com/dmotz/trystero), MIT.
-- Sound effects and music are generated in code for this game.
+- Music: [Winter Lofi](https://freemusicarchive.org/music/holiznacc0/winter-lofi) by HoliznaCC0, CC0 1.0.
+- Sound effects are generated in code for this game.
 
 Inspired by classic cat-themed property trading games; all names, card text and code here are original.

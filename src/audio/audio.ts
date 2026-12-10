@@ -203,11 +203,13 @@ class Music {
   private track = 0;
   private bus: GainNode | null = null;
   private filter: BiquadFilterNode | null = null;
+  private failures = 0;
+  private useFiles = AUDIO.tracks.length > 0;
 
   start() {
     if (this.running || !ctx) return;
     this.running = true;
-    if (AUDIO.tracks.length) return this.startFiles();
+    if (this.useFiles) return this.startFiles();
     if (!this.bus) {
       this.filter = ctx.createBiquadFilter();
       this.filter.type = 'lowpass';
@@ -237,10 +239,21 @@ class Music {
       this.audioEl = new Audio();
       this.audioEl.crossOrigin = 'anonymous';
       ctx.createMediaElementSource(this.audioEl).connect(musicBus);
-      this.audioEl.addEventListener('ended', () => {
+      const next = () => {
         this.track = (this.track + 1) % AUDIO.tracks.length;
         this.playTrack();
+      };
+      this.audioEl.addEventListener('ended', next);
+      // A missing or blocked file skips ahead; after a full lap of failures, fall back to generated music.
+      this.audioEl.addEventListener('error', () => {
+        if (++this.failures >= AUDIO.tracks.length) {
+          this.running = false;
+          this.useFiles = false;
+          this.start();
+        } else next();
       });
+      this.audioEl.addEventListener('playing', () => (this.failures = 0));
+      if (AUDIO.shuffleStart) this.track = Math.floor(Math.random() * AUDIO.tracks.length);
     }
     this.playTrack();
   }
@@ -252,7 +265,7 @@ class Music {
   }
 
   currentTitle(): string | null {
-    return AUDIO.tracks.length ? `${AUDIO.tracks[this.track].title} — ${AUDIO.tracks[this.track].artist}` : null;
+    return this.useFiles ? `${AUDIO.tracks[this.track].title} — ${AUDIO.tracks[this.track].artist}` : null;
   }
 
   private schedule() {

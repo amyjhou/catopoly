@@ -31,7 +31,20 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,ogg,mp3,m4a}'],
+        // Music is big, so it is cached the first time each track plays instead of up front.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.includes('/music/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'music',
+              expiration: { maxEntries: 20 },
+              rangeRequests: true,
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: 'index.html',
       },

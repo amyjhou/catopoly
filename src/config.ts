@@ -261,7 +261,15 @@ export const AUDIO = {
   defaultMusicVolume: 0.45,
   defaultSfxVolume: 0.7,
   /** Music files in public/music, played in order. Leave empty to use the built-in generative lo-fi. */
-  tracks: [] as { file: string; title: string; artist: string; license: string; url: string }[],
+  tracks: [
+    { file: 'fire-place.mp3', title: 'Fire Place', artist: 'HoliznaCC0', license: 'CC0 1.0', url: 'https://freemusicarchive.org/music/holiznacc0/winter-lofi/fire-place/' },
+    { file: 'first-snow.mp3', title: 'First Snow', artist: 'HoliznaCC0', license: 'CC0 1.0', url: 'https://freemusicarchive.org/music/holiznacc0/winter-lofi/first-snowmp3/' },
+    { file: 'snow-drift.mp3', title: 'Snow Drift', artist: 'HoliznaCC0', license: 'CC0 1.0', url: 'https://freemusicarchive.org/music/holiznacc0/winter-lofi/snow-drift/' },
+    { file: 'winter-blues.mp3', title: 'Winter Blues', artist: 'HoliznaCC0', license: 'CC0 1.0', url: 'https://freemusicarchive.org/music/holiznacc0/winter-lofi/winter-blues/' },
+    { file: '2-hour-delay.mp3', title: '2 Hour Delay', artist: 'HoliznaCC0', license: 'CC0 1.0', url: 'https://freemusicarchive.org/music/holiznacc0/winter-lofi/2-hour-delay-1/' },
+  ] as { file: string; title: string; artist: string; license: string; url: string }[],
+  /** Start the playlist at a random track so each session feels fresh. */
+  shuffleStart: true,
   /** Built-in generative lo-fi settings. */
   lofi: {
     bpm: 72,
@@ -548,7 +556,8 @@ export const TEXT = {
       { what: 'Cat and icon art', who: 'Fluent Emoji by Microsoft', license: 'MIT', url: 'https://github.com/microsoft/fluentui-emoji' },
       { what: 'Fonts', who: 'Fredoka and Nunito', license: 'SIL Open Font License 1.1', url: 'https://fontsource.org' },
       { what: 'Peer-to-peer networking', who: 'Trystero by Dan Motzenbecker', license: 'MIT', url: 'https://github.com/dmotz/trystero' },
-      { what: 'Sound effects and generative lo-fi music', who: 'Made for this game in code', license: 'CC0', url: '' },
+      { what: 'Sound effects', who: 'Made for this game in code', license: 'CC0', url: '' },
+      { what: 'Music: Winter Lofi album', who: 'HoliznaCC0 (Free Music Archive)', license: 'CC0 1.0 public domain', url: 'https://freemusicarchive.org/music/holiznacc0/winter-lofi' },
     ],
   },
   settings: {
