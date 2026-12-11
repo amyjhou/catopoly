@@ -3,6 +3,8 @@ import { UI } from '../config';
 import type { GameEvent, GameState, Player } from '../engine/types';
 import { boardOf } from '../engine/board';
 import { play } from '../audio/audio';
+import { reducedMotion } from './common';
+import { sceneFor } from './cutscene';
 
 type Step =
   | { kind: 'hold'; ms: number }
@@ -98,6 +100,8 @@ export function useAnimator(g: GameState): Animation {
         queue.current.push({ kind: 'reveal', seq: l.id, event: e }, { kind: 'hold', ms: UI.cardPauseMs });
       } else {
         queue.current.push({ kind: 'reveal', seq: l.id, event: e });
+        // The biggest plays get a full-screen scene; wait for it.
+        if (sceneFor(g, e) && !reducedMotion()) queue.current.push({ kind: 'hold', ms: UI.sceneMs });
         if (l.text) queue.current.push({ kind: 'hold', ms: UI.eventPauseMs });
       }
     }

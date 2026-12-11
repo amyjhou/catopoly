@@ -115,7 +115,7 @@ function noise(at: number, dur: number, opts: { vol?: number; freq?: number; q?:
 
 export type Sfx =
   | 'tap' | 'dice' | 'land' | 'step' | 'coin' | 'pay' | 'ouch' | 'buy' | 'card' | 'splash' | 'meow'
-  | 'turn' | 'build' | 'castle' | 'jackpot' | 'doubles' | 'win' | 'pop' | 'error';
+  | 'turn' | 'build' | 'castle' | 'jackpot' | 'doubles' | 'win' | 'pop' | 'error' | 'whoosh' | 'impact';
 
 /** A cheerful scale the walking steps climb, so a long move rises in pitch. */
 const STEP_SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
@@ -191,6 +191,16 @@ export function play(name: Sfx, n = 0) {
     case 'build':
       tone(392, t, 0.08, { vol: 0.15, type: 'square' });
       tone(523, t + 0.09, 0.2, { vol: 0.12, type: 'triangle' });
+      break;
+    case 'whoosh':
+      noise(t, 0.4, { freq: 300, sweepTo: 5000, q: 1.2, vol: 0.3 });
+      break;
+    case 'impact':
+      // A deep boom with a sharp crack on top.
+      tone(120, t, 0.6, { vol: 0.55, glide: 38 });
+      tone(60, t, 0.7, { vol: 0.4, type: 'triangle', glide: 30 });
+      noise(t, 0.09, { freq: 3500, q: 0.6, vol: 0.5, type: 'highpass' });
+      noise(t, 0.5, { freq: 900, sweepTo: 120, q: 0.7, vol: 0.35, type: 'lowpass' });
       break;
     case 'castle':
       // A little royal fanfare.

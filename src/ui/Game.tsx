@@ -11,6 +11,7 @@ import { SoundPanel } from './Home';
 import { AuctionSheet, IncomingTrade, TradeBuilder } from './Trade';
 import { useAnimator, type Animation } from './useAnimator';
 import { Bursts, CalloutText, useJuice } from './juice';
+import { Cutscene, useCutscene } from './cutscene';
 
 /** The local human who needs to act right now, if any. */
 export function actingLocal(snap: Snapshot): string | null {
@@ -48,6 +49,7 @@ export function Game() {
   const { card, dismiss: dismissCard } = useCardReveal(g, anim.revealed);
   const wrapRef = useRef<HTMLDivElement>(null);
   const { bursts, callout } = useJuice(g, anim.revealed, wrapRef, snap.me);
+  const { scene, skip: skipScene } = useCutscene(g, anim.revealed);
   // Money, bath bubbles and the Catnip Patch as of where the animation has got to.
   const shown: GameState = { ...g, players: anim.view.players, pot: anim.view.pot };
   // Once the token has landed, outline the space it landed on in the player's color.
@@ -102,6 +104,7 @@ export function Game() {
       )}
       {anim.settled && <Prompts snap={snap} />}
       {g.phase === 'gameover' && <GameOver g={g} />}
+      <Cutscene scene={scene} onSkip={skipScene} />
     </div>
   );
 }

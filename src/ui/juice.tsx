@@ -59,20 +59,18 @@ export function useJuice(g: GameState, revealed: number, wrap: RefObject<HTMLDiv
         add.push({ ...at(e.space), icon: castle ? 'sparkles' : 'house', count: castle ? 16 : 9, spread: castle ? 14 : 8 });
         if (castle) {
           shake = Math.max(shake, 0.5);
-          offer(3, { text: TEXT.callout.castle, tone: 'gold' });
         }
       } else if (e.kind === 'pot' && e.amount > 0) {
         add.push({ ...at(posOf(e.player)), icon: 'herb', count: 14, spread: 14 });
         add.push({ x: 50, y: 50, icon: 'coin', count: 12, spread: 18 });
         shake = Math.max(shake, 0.7);
-        offer(5, { text: TEXT.callout.jackpot(e.amount), tone: 'good' });
       } else if (e.kind === 'tub') {
         add.push({ ...at(posOf(e.player)), icon: 'droplet', count: 10, spread: 9 });
         shake = Math.max(shake, 0.4);
         if (mine(e.player)) offer(2, { text: TEXT.callout.splash, tone: 'water' });
       } else if (e.kind === 'cash' && e.delta <= -200) {
         shake = Math.max(shake, Math.min(1, 0.3 - e.delta / 1500));
-        if (mine(e.player) && e.delta <= -300) offer(4, { text: TEXT.callout.ouch(-e.delta), tone: 'bad' });
+        if (mine(e.player) && e.delta <= -300 && e.delta > -UI.bigHitAt) offer(4, { text: TEXT.callout.ouch(-e.delta), tone: 'bad' });
       }
       else if (e.kind === 'trade') add.push({ x: 50, y: 50, icon: 'handshake', count: 8, spread: 12 });
       else if (e.kind === 'gameover') {

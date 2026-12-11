@@ -594,6 +594,11 @@ export const UI = {
   eventPauseMs: 350,
   /** How long the card stays on screen (keep close to cardPauseMs). */
   cardShowMs: 2100,
+  /** Full-screen scene for the biggest plays: how long it lasts, and when the impact frame hits (ms). */
+  sceneMs: 1700,
+  sceneImpactMs: 430,
+  /** A single payment at least this big gets a scene. */
+  bigHitAt: 500,
   /** Recent happenings shown in the middle of the board. */
   recentLines: 3,
   emotes: ['😻', '❤️', '😹', '🙀', '😾', '🐟'],
@@ -885,11 +890,20 @@ export const TEXT = {
     outCard: (name: string) => `${name} kept a skip card for later.`,
   },
   /** Big words that pop up in the middle of the board for big moments. */
+  /** Words for the full-screen scenes on the biggest plays. */
+  cutscene: {
+    castle: 'CAT CASTLE!',
+    castleSub: (name: string, space: string) => `${name} crowns ${space}`,
+    jackpot: 'JACKPOT!',
+    jackpotSub: (name: string, n: number) => `${name} scoops ${$(n)} of catnip`,
+    knockout: 'KNOCKED OUT!',
+    knockoutSub: (name: string) => `${name} is out of the game`,
+    bigHit: 'CRITICAL HIT!',
+    bigHitSub: (name: string, n: number) => `${name} pays ${$(n)}`,
+  },
   callout: {
     doubles: 'Doubles!',
     adopted: 'Adopted!',
-    castle: 'Cat castle!',
-    jackpot: (n: number) => `Jackpot! +${$(n)}`,
     ouch: (n: number) => `Ouch! −${$(n)}`,
     splash: 'Splash!',
     zoomies: (n: number) => `Zoomies! +${$(n)}`,
