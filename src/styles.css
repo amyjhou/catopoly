@@ -751,7 +751,8 @@ textarea {
   -webkit-hyphens: none;
   hyphens: none;
   overflow-wrap: normal;
-  max-width: none;
+  max-width: 100%;
+  overflow: hidden;
 }
 /* The giant board's corners are smaller, so its corner pictures and names shrink at every size. */
 .board-giant .tile:is(.kind-start, .kind-tub, .kind-pot, .kind-gotoTub) .tile-icon {
@@ -1233,6 +1234,10 @@ textarea {
 .sheet-head h2 {
   flex: 1;
   margin: 0;
+}
+.sheet-body > * {
+  /* Without this a tall card is squeezed to fit and its end cut off, instead of scrolling. */
+  flex-shrink: 0;
 }
 .sheet-body {
   flex: 1 1 auto;

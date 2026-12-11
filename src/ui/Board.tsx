@@ -22,9 +22,8 @@ function useFitNames(phone: boolean, ref: RefObject<HTMLDivElement | null>, key:
       for (const el of board.querySelectorAll<HTMLElement>('.tile-name')) {
         el.style.fontSize = '';
         if (!phone) continue;
-        const box = el.parentElement!;
-        const cs = getComputedStyle(box);
-        const room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        // The name is capped at its space's width, so scrollWidth is the text and clientWidth the room.
+        const room = el.clientWidth;
         const need = el.scrollWidth;
         if (need > room && room > 0) {
           const size = parseFloat(getComputedStyle(el).fontSize);
@@ -33,6 +32,8 @@ function useFitNames(phone: boolean, ref: RefObject<HTMLDivElement | null>, key:
       }
     };
     fit();
+    // Widths change once the web fonts arrive.
+    void document.fonts?.ready.then(fit);
     const ro = new ResizeObserver(fit);
     ro.observe(board);
     return () => ro.disconnect();
