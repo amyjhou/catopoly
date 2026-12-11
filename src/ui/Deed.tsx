@@ -1,5 +1,6 @@
-import { BOARD, DECKS, GROUPS, RULES, TEXT, money } from '../config';
+import { GROUPS, KIBBLE, TEXT, money } from '../config';
 import {
+  boardOf,
   buildCost,
   canBuild,
   canMortgage,
@@ -9,7 +10,10 @@ import {
   isOwnable,
   mortgageValue,
   own,
+  groupSpaces,
   sellRefund,
+  softPawsFee,
+  spaceAt,
   unmortgageCost,
 } from '../engine/game';
 import type { GameState } from '../engine/types';
@@ -18,7 +22,8 @@ import { Button, Icon } from './common';
 
 /** The deed card for one space, with build / mortgage buttons for its owner. */
 export function Deed({ game, space, viewer, compact }: { game: GameState; space: number; viewer: string | null; compact?: boolean }) {
-  const d = BOARD[space];
+  const board = boardOf(game);
+  const d = spaceAt(game, space);
   const o = own(game, space);
   const owner = o.owner ? getPlayer(game, o.owner) : undefined;
   const header = d.kind === 'cat' ? GROUPS[d.group].color : 'var(--cream-2)';
@@ -50,7 +55,13 @@ export function Deed({ game, space, viewer, compact }: { game: GameState; space:
             </div>
           </>
         )}
-        {d.kind === 'cat' && !compact && (
+        {d.kind === 'cat' && !compact && game.settings.softPaws && (
+          <>
+            <p className="muted small">{TEXT.deed.softPaws}</p>
+            <SoftPawsTable rent={d.rent} houses={o.houses} owned={o.owner ? groupSpaces(game, d.group).filter((i) => own(game, i).owner === o.owner).length : 0} total={groupSpaces(game, d.group).length} />
+          </>
+        )}
+        {d.kind === 'cat' && !compact && !game.settings.softPaws && (
           <table className="rent-table">
             <tbody>
               <tr className={o.houses === 0 ? 'on' : ''}>
@@ -82,21 +93,28 @@ export function Deed({ game, space, viewer, compact }: { game: GameState; space:
         )}
         {d.kind === 'nap' && !compact && (
           <ul className="plain">
-            {RULES.napRent.map((r, k) => (
+            {board.napRent.map((r, k) => (
               <li key={k}>{TEXT.deed.napRent(k + 1, r)}</li>
             ))}
           </ul>
         )}
         {d.kind === 'toy' && !compact && (
           <ul className="plain">
-            <li>{TEXT.deed.toyRent1}</li>
-            <li>{TEXT.deed.toyRent2}</li>
+            {board.toyMultiplier.map((m, k) => (
+              <li key={k}>{TEXT.deed.toyRent(k + 1, m)}</li>
+            ))}
           </ul>
         )}
         {d.kind === 'cat' && !compact && <div className="muted small">{TEXT.deed.bedCost(GROUPS[d.group].buildCost)}</div>}
-        {isOwnable(d) && !compact && <div className="muted small">{TEXT.deed.mortgageValue(mortgageValue(space))}</div>}
+        {isOwnable(d) && !compact && <div className="muted small">{TEXT.deed.mortgageValue(mortgageValue(game, space))}</div>}
+        {isOwnable(d) && !compact && game.settings.dividends && <div className="muted small">{TEXT.deed.kibble(KIBBLE.perCat, KIBBLE.perBed)}</div>}
         {d.kind === 'tax' && <p>{TEXT.deed.tax(d.amount)}</p>}
-        {d.kind === 'start' && <p>{TEXT.deed.start(RULES.passStartBonus)}</p>}
+        {d.kind === 'start' && <p>{TEXT.deed.start(board.passStartBonus)}</p>}
+        {d.kind === 'tunnel' && <p>{TEXT.deed.tunnel}</p>}
+        {d.kind === 'party' && <p>{TEXT.deed.party(d.amount)}</p>}
+        {d.kind === 'treats' && <p>{TEXT.deed.treats(d.perPip)}</p>}
+        {d.kind === 'dinner' && <p>{TEXT.deed.dinner(d.perCat)}</p>}
+        {d.kind === 'yarn' && <p>{TEXT.deed.yarn}</p>}
         {d.kind === 'tub' && <p>{TEXT.deed.tub}</p>}
         {d.kind === 'gotoTub' && <p>{TEXT.deed.gotoTub}</p>}
         {d.kind === 'pot' && (
@@ -104,7 +122,7 @@ export function Deed({ game, space, viewer, compact }: { game: GameState; space:
             {TEXT.deed.pot} <strong>{money(game.pot)}</strong>
           </p>
         )}
-        {(d.kind === 'lucky' || d.kind === 'oops') && <p>{TEXT.deed.card(DECKS[d.kind].name)}</p>}
+        {(d.kind === 'lucky' || d.kind === 'oops') && <p>{TEXT.deed.card(board.decks[d.kind].name)}</p>}
         {'fact' in d && !compact && (
           <div className="fact">
             <Icon name="light_bulb" size={18} /> <span>{d.fact}</span>
@@ -116,8 +134,33 @@ export function Deed({ game, space, viewer, compact }: { game: GameState; space:
   );
 }
 
+function SoftPawsTable({ rent, houses, owned, total }: { rent: readonly number[]; houses: number; owned: number; total: number }) {
+  return (
+    <table className="rent-table">
+      <tbody>
+        {Array.from({ length: total }, (_, k) => k + 1).map((n) => (
+          <tr key={`own${n}`} className={houses === 0 && owned === n ? 'on' : ''}>
+            <td>{TEXT.deed.softPawsRow(n, total)}</td>
+            <td>{money(softPawsFee(rent, 0, n / total))}</td>
+          </tr>
+        ))}
+        {[1, 2, 3, 4].map((n) => (
+          <tr key={n} className={houses === n ? 'on' : ''}>
+            <td>{TEXT.deed.beds(n)}</td>
+            <td>{money(softPawsFee(rent, n, 1))}</td>
+          </tr>
+        ))}
+        <tr className={houses === 5 ? 'on' : ''}>
+          <td>{TEXT.deed.castle}</td>
+          <td>{money(softPawsFee(rent, 5, 1))}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
 function OwnerActions({ game, space, viewer }: { game: GameState; space: number; viewer: string }) {
-  const d = BOARD[space];
+  const d = spaceAt(game, space);
   const o = own(game, space);
   const act = (a: Parameters<typeof session.act>[1]) => session.act(viewer, a);
   return (
@@ -125,20 +168,20 @@ function OwnerActions({ game, space, viewer }: { game: GameState; space: number;
       {d.kind === 'cat' && (
         <>
           <Button kind="secondary" disabled={!canBuild(game, viewer, space)} onClick={() => act({ type: 'build', space })}>
-            {TEXT.deed.build(buildCost(space))}
+            {TEXT.deed.build(buildCost(game, space))}
           </Button>
           <Button kind="secondary" disabled={!canSell(game, viewer, space)} onClick={() => act({ type: 'sell', space })}>
-            {TEXT.deed.sell(sellRefund(space))}
+            {TEXT.deed.sell(sellRefund(game, space))}
           </Button>
         </>
       )}
       {o.mortgaged ? (
         <Button kind="secondary" disabled={!canUnmortgage(game, viewer, space)} onClick={() => act({ type: 'unmortgage', space })}>
-          {TEXT.deed.unmortgage(unmortgageCost(space))}
+          {TEXT.deed.unmortgage(unmortgageCost(game, space))}
         </Button>
       ) : (
         <Button kind="ghost" disabled={!canMortgage(game, viewer, space)} onClick={() => act({ type: 'mortgage', space })}>
-          {TEXT.deed.mortgage(mortgageValue(space))}
+          {TEXT.deed.mortgage(mortgageValue(game, space))}
         </Button>
       )}
       {d.kind === 'cat' && !canBuild(game, viewer, space) && o.houses < 5 && <p className="muted small">{TEXT.deed.whyCantBuild}</p>}

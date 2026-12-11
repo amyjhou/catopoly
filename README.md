@@ -12,6 +12,12 @@ A cozy cat-themed property trading board game for two to four players. Play onli
 
 Monopoly-style, with cat twists: adopt cat breeds in color sets, add cat beds and cat castles, land in **Bath Time** instead of jail, and collect the **Catnip Patch** pot in the middle (all taxes, tub fees and card payments go there). Optional quick start deals a few cats to everyone, and an optional round limit ends the game with the richest player winning.
 
+Game options on the setup screen:
+
+- **Board:** *Cozy Corner* is the classic 40-space board. *Big Cat Mansion* is a 56-space board with Pocket Cats and Rare Royals, two Cat Flaps that carry you across the house, Purrthday Parties, Treat Jars, Dinner Time, a Yarn Ball that rolls you onward, and bigger decks.
+- **Treat Scramble** (on by default): when a cat is short of treats, it sells beds and mortgages cats by itself, least useful first, instead of stopping at the debt screen.
+- **Fairer play** (all off by default): *Fair Fur visit fees* evens out what each color set earns for its price, blues included; *Soft Paws* makes visit fees grow with how much of a set the owner holds; *Kibble Dividends* pays owners a little per cat and bed each time they pass Zoomies!.
+
 ## Develop
 
 Uses [Bun](https://bun.sh), Vite, React and TypeScript.
@@ -21,13 +27,15 @@ bun install
 bun run dev        # local dev server
 bun run test       # rules engine + AI simulation tests
 bun run build      # production build in dist/
+bun scripts/balance.ts --games 1000     # regenerate the Fair Fur visit fees
+bun scripts/houserules.ts --games 150   # compare game length with each option
 ```
 
 **Every string and tunable number lives in [`src/config.ts`](src/config.ts)**: board spaces, prices, rents, card text, AI difficulty settings, UI wording, timings and audio settings.
 
 Code map:
 
-- `src/engine/` – pure rules engine (`game.ts`) and AI players (`ai.ts`). The host is authoritative; guests send actions and receive state.
+- `src/engine/` – pure rules engine (`game.ts`), board variants and options (`board.ts`) and AI players (`ai.ts`). The host is authoritative; guests send actions and receive state.
 - `src/net/` – peer-to-peer transport (Trystero room codes over public Nostr relays, plus a copy-paste WebRTC fallback) and the session store.
 - `src/audio/` – synthesized sound effects and a generative lo-fi music loop, plus an optional playlist.
 - `src/ui/` – React screens.

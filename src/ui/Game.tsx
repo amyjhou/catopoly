@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BOARD, DECKS, GROUPS, RULES, TEXT, UI, money } from '../config';
-import { currentPlayer, getPlayer, netWorth, priceOf, propsOf } from '../engine/game';
+import { GROUPS, RULES, TEXT, UI, money, type DeckId } from '../config';
+import { boardOf, currentPlayer, getPlayer, netWorth, priceOf, propsOf, spaceAt } from '../engine/game';
 import type { GameState, Player } from '../engine/types';
 import { play } from '../audio/audio';
 import { session, type Snapshot } from '../net/session';
@@ -51,7 +51,7 @@ export function Game() {
       <TopBar g={g} snap={snap} onMenu={() => setSheet('menu')} onSound={() => setSheet('sound')} />
       <div className="board-wrap">
         <Board game={g} positions={anim.positions} onTile={setTile} highlight={tile} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
-        {card && <CardReveal deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} onClose={dismissCard} />}
+        {card && <CardReveal g={g} deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} onClose={dismissCard} />}
       </div>
       <aside className="side">
         <Players g={g} snap={snap} />
@@ -161,7 +161,7 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
       </div>
     );
   } else if (myTurn && g.phase === 'buy') {
-    const price = priceOf(cur.pos);
+    const price = priceOf(g, cur.pos);
     controls = (
       <div className="buy-box">
         <BuyInfo g={g} space={cur.pos} onClick={() => onShowTile(cur.pos)} />
@@ -220,16 +220,17 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
 }
 
 function BuyInfo({ g, space, onClick }: { g: GameState; space: number; onClick: () => void }) {
-  const d = BOARD[space];
+  const board = boardOf(g);
+  const d = spaceAt(g, space);
   const color = d.kind === 'cat' ? GROUPS[d.group].color : 'var(--cream-2)';
-  const rent = d.kind === 'cat' ? d.rent[0] : d.kind === 'nap' ? RULES.napRent[0] : null;
+  const rent = d.kind === 'cat' ? d.rent[0] : d.kind === 'nap' ? board.napRent[0] : null;
   return (
     <button className="buy-info" onClick={onClick} style={{ ['--gc' as string]: color }}>
       <span className="buy-info-name">
         {'icon' in d && <Icon name={d.icon} size={20} />} {d.name}
       </span>
       <span className="muted small">
-        {rent !== null ? `${TEXT.deed.rent} ${money(rent)}` : TEXT.deed.toyRent1} · {TEXT.game.cash} {money(getPlayer(g, g.players[g.turn].id)!.cash)}
+        {rent !== null ? `${TEXT.deed.rent} ${money(rent)}` : TEXT.deed.toyRent(1, board.toyMultiplier[0])} · {TEXT.game.cash} {money(getPlayer(g, g.players[g.turn].id)!.cash)}
       </span>
     </button>
   );
@@ -314,7 +315,7 @@ function MyCats({ g, viewer, onClose, onTile }: { g: GameState; viewer: string; 
       {mine.length === 0 && <p className="muted">{TEXT.game.noCats}</p>}
       <ul className="cat-list">
         {mine.map((i) => {
-          const d = BOARD[i];
+          const d = spaceAt(g, i);
           const o = g.props[i];
           return (
             <li key={i}>
@@ -395,7 +396,7 @@ function GameOver({ g }: { g: GameState }) {
 }
 
 function useCardReveal(g: GameState, revealed: number) {
-  const [shown, setShown] = useState<{ deck: 'lucky' | 'oops'; card: number; player: string } | null>(null);
+  const [shown, setShown] = useState<{ deck: DeckId; card: number; player: string } | null>(null);
   const seen = useRef(revealed);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -412,8 +413,8 @@ function useCardReveal(g: GameState, revealed: number) {
   return { card: shown, dismiss: () => setShown(null) };
 }
 
-function CardReveal({ deck, index, player, onClose }: { deck: 'lucky' | 'oops'; index: number; player: Player; onClose: () => void }) {
-  const d = DECKS[deck];
+function CardReveal({ g, deck, index, player, onClose }: { g: GameState; deck: DeckId; index: number; player: Player; onClose: () => void }) {
+  const d = boardOf(g).decks[deck];
   return (
     <div className={`card-reveal deck-${deck}`} role="status" onClick={onClose}>
       <div className="card-face">

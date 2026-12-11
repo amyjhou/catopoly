@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AI, APP, RULES, TEXT, money } from '../config';
+import { AI, APP, KIBBLE, RULES, TEXT, money, type BoardId } from '../config';
 import { session } from '../net/session';
 import { Button, Icon, TokenPicker, copyText, useSession } from './common';
 import { ManualHost } from './Manual';
@@ -121,6 +121,18 @@ export function Setup() {
       </div>
 
       <div className="card">
+        <h2>{TEXT.setup.board}</h2>
+        <div className="chips">
+          {(['classic', 'giant'] as BoardId[]).map((b) => (
+            <button key={b} disabled={!canEdit} className={`chip ${(lobby.settings.board ?? 'classic') === b ? 'on' : ''}`} onClick={() => session.setSettings({ board: b })}>
+              {TEXT.setup.boardNames[b]}
+            </button>
+          ))}
+        </div>
+        <p className="muted small">{TEXT.setup.boardHints[lobby.settings.board ?? 'classic']}</p>
+      </div>
+
+      <div className="card">
         <h2>{TEXT.setup.options}</h2>
         <Option label={TEXT.setup.startingCash} disabled={!canEdit} value={lobby.settings.startingCash} choices={RULES.startingCashChoices} format={money} onChange={(v) => session.setSettings({ startingCash: v })} />
         <Option label={TEXT.setup.quickDeal} hint={TEXT.setup.quickDealHint} disabled={!canEdit} value={lobby.settings.quickDeal} choices={RULES.quickDealChoices} format={(n) => (n ? TEXT.setup.quickDealValue(n) : TEXT.setup.quickDealOff)} onChange={(v) => session.setSettings({ quickDeal: v })} />
@@ -136,6 +148,15 @@ export function Setup() {
             ))}
           </div>
         </div>
+        <Toggle label={TEXT.setup.autoSell} hint={TEXT.setup.autoSellHint} disabled={!canEdit} value={!!lobby.settings.autoSell} onText={TEXT.setup.autoSellOn} offText={TEXT.setup.autoSellOff} onChange={(v) => session.setSettings({ autoSell: v })} />
+      </div>
+
+      <div className="card">
+        <h2>{TEXT.setup.houseRules}</h2>
+        <p className="muted small">{TEXT.setup.houseRulesHint}</p>
+        <Toggle label={TEXT.setup.balanced} hint={TEXT.setup.balancedHint} disabled={!canEdit} value={!!lobby.settings.balanced} onChange={(v) => session.setSettings({ balanced: v })} />
+        <Toggle label={TEXT.setup.softPaws} hint={TEXT.setup.softPawsHint} disabled={!canEdit} value={!!lobby.settings.softPaws} onChange={(v) => session.setSettings({ softPaws: v })} />
+        <Toggle label={TEXT.setup.dividends} hint={TEXT.setup.dividendsHint(KIBBLE.perCat, KIBBLE.perBed)} disabled={!canEdit} value={!!lobby.settings.dividends} onChange={(v) => session.setSettings({ dividends: v })} />
       </div>
 
       <div className="sticky-cta">
@@ -160,6 +181,22 @@ function Option({ label, hint, value, choices, format, onChange, disabled }: { l
         {choices.map((c) => (
           <button key={c} disabled={disabled} className={`chip ${value === c ? 'on' : ''}`} onClick={() => onChange(c)}>
             {format(c)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Toggle({ label, hint, value, onChange, disabled, onText = TEXT.setup.on, offText = TEXT.setup.off }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; onText?: string; offText?: string }) {
+  return (
+    <div className="option">
+      <div className="option-label">{label}</div>
+      {hint && <div className="muted small">{hint}</div>}
+      <div className="chips">
+        {[true, false].map((v) => (
+          <button key={String(v)} disabled={disabled} className={`chip ${value === v ? 'on' : ''}`} onClick={() => onChange(v)}>
+            {v ? onText : offText}
           </button>
         ))}
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { UI } from '../config';
 import type { GameEvent, GameState } from '../engine/types';
+import { boardOf } from '../engine/board';
 import { play } from '../audio/audio';
 
 type Step =
@@ -23,6 +24,7 @@ export interface Animation {
 /** How long the screen needs to play out the log entries after `sinceSeq`. Used to pace AI moves. */
 export function animationMs(g: GameState, sinceSeq: number): number {
   let ms = 0;
+  const n = boardOf(g).size;
   for (const l of g.log) {
     if (l.id <= sinceSeq) continue;
     const e = l.event;
@@ -31,7 +33,7 @@ export function animationMs(g: GameState, sinceSeq: number): number {
       continue;
     }
     if (e.kind === 'roll') ms += UI.diceRollMs + UI.afterDiceMs;
-    else if (e.kind === 'move') ms += (e.direct ? UI.tokenJumpMs : ((e.to - e.from + 40) % 40) * UI.tokenHopMs) + UI.afterLandMs;
+    else if (e.kind === 'move') ms += (e.direct ? UI.tokenJumpMs : ((e.to - e.from + n) % n) * UI.tokenHopMs) + UI.afterLandMs;
     else if (e.kind === 'card') ms += UI.cardPauseMs;
     else if (l.text) ms += UI.eventPauseMs;
   }
@@ -71,8 +73,9 @@ export function useAnimator(g: GameState): Animation {
       } else if (e?.kind === 'move') {
         if (e.direct) queue.current.push({ kind: 'move', player: e.player, to: e.to, ms: UI.tokenJumpMs, sound: false });
         else {
-          const n = (e.to - e.from + 40) % 40;
-          for (let k = 1; k <= n; k++) queue.current.push({ kind: 'move', player: e.player, to: (e.from + k) % 40, ms: UI.tokenHopMs, sound: true });
+          const size = boardOf(g).size;
+          const n = (e.to - e.from + size) % size;
+          for (let k = 1; k <= n; k++) queue.current.push({ kind: 'move', player: e.player, to: (e.from + k) % size, ms: UI.tokenHopMs, sound: true });
         }
         queue.current.push({ kind: 'hold', ms: UI.afterLandMs }, { kind: 'reveal', seq: l.id, event: e });
       } else if (e?.kind === 'card') {

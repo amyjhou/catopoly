@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { BOARD, GROUPS, TEXT, UI, money } from '../config';
-import { activePlayers, getPlayer, groupHasBuildings, priceOf, propsOf, validateTrade } from '../engine/game';
+import { GROUPS, TEXT, UI, money } from '../config';
+import { activePlayers, getPlayer, groupHasBuildings, priceOf, propsOf, spaceAt, validateTrade } from '../engine/game';
 import type { GameState, Trade } from '../engine/types';
 import { session } from '../net/session';
 import { Button, Icon, Sheet } from './common';
@@ -10,7 +10,7 @@ function PropChips({ g, ids, selected, toggle }: { g: GameState; ids: number[]; 
   return (
     <div className="prop-chips">
       {ids.map((i) => {
-        const d = BOARD[i];
+        const d = spaceAt(g, i);
         const locked = groupHasBuildings(g, i);
         return (
           <button key={i} disabled={!toggle || locked} className={`prop-chip ${selected.includes(i) ? 'on' : ''}`} onClick={() => toggle?.(i)} title={locked ? TEXT.trade.noBuildings : undefined}>
@@ -160,10 +160,10 @@ export function IncomingTrade({ g, viewer }: { g: GameState; viewer: string }) {
 export function AuctionSheet({ g, viewer, passDevice }: { g: GameState; viewer: string; passDevice: boolean }) {
   const a = g.auction!;
   const me = getPlayer(g, viewer)!;
-  const [bid, setBid] = useState(Math.min(me.cash, Math.round(priceOf(a.space) / 2 / 10) * 10));
+  const [bid, setBid] = useState(Math.min(me.cash, Math.round(priceOf(g, a.space) / 2 / 10) * 10));
   const clamp = (n: number) => Math.max(0, Math.min(me.cash, Math.round(n)));
   return (
-    <Sheet title={TEXT.auction.title(BOARD[a.space].name)} wide>
+    <Sheet title={TEXT.auction.title(spaceAt(g, a.space).name)} wide>
       {passDevice && <p className="banner-inline">{TEXT.auction.whoseBid(me.name)}</p>}
       <Deed game={g} space={a.space} viewer={null} compact />
       <p className="muted small">{TEXT.auction.hint}</p>

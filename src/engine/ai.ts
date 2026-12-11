@@ -1,21 +1,22 @@
-import { AI, BOARD, RULES, type Difficulty } from '../config';
+import { AI, RULES, type Difficulty } from '../config';
 import {
-  GROUP_SPACES,
   activePlayers,
+  boardOf,
   buildCost,
   canBuild,
-  canMortgage,
-  canSell,
   canUnmortgage,
   currentPlayer,
   getPlayer,
   groupHasBuildings,
+  groupSpaces,
+  nextCashStep,
   own,
   ownsGroup,
   peerSpaces,
   priceOf,
   propsOf,
   rentFor,
+  spaceAt,
   unmortgageCost,
 } from './game';
 import type { Action, GameState, Player, Trade } from './types';
@@ -33,11 +34,11 @@ type Rand = () => number;
 
 /** How much a property is worth to `pid` if they held it. */
 export function propValue(s: GameState, space: number, pid: string, diff: Difficulty): number {
-  const price = priceOf(space);
-  const peers = peerSpaces(space);
+  const price = priceOf(s, space);
+  const peers = peerSpaces(s, space);
   const mineAfter = peers.filter((i) => i === space || own(s, i).owner === pid).length;
   const bonus = AI.setBonus[diff];
-  const d = BOARD[space];
+  const d = spaceAt(s, space);
   if (d.kind === 'cat') {
     if (mineAfter === peers.length) return price * (1 + bonus);
     // Blocking: someone else holds all the others.
@@ -51,9 +52,9 @@ export function propValue(s: GameState, space: number, pid: string, diff: Diffic
 
 /** Penalty for handing `space` to `toPid` (does it finish their set?). */
 function giftCost(s: GameState, space: number, toPid: string, diff: Difficulty): number {
-  const peers = peerSpaces(space);
+  const peers = peerSpaces(s, space);
   const theirsAfter = peers.filter((i) => i === space || own(s, i).owner === toPid).length;
-  if (BOARD[space].kind === 'cat' && theirsAfter === peers.length) return priceOf(space) * AI.setBonus[diff] * 1.6;
+  if (spaceAt(s, space).kind === 'cat' && theirsAfter === peers.length) return priceOf(s, space) * AI.setBonus[diff] * 1.6;
   return 0;
 }
 
@@ -91,7 +92,7 @@ export function aiAction(s: GameState, pid: string, memo: AiMemo, rand: Rand = M
 
   if (s.phase === 'buy') {
     const space = p.pos;
-    const price = priceOf(space);
+    const price = priceOf(s, space);
     if (p.cash < price) return { type: 'decline' };
     if (sloppy()) return rand() < 0.5 ? { type: 'buy' } : { type: 'decline' };
     if (diff === 'easy' && rand() < AI.easySkipBuy) return { type: 'decline' };
@@ -135,7 +136,7 @@ function opponentsBuilt(s: GameState, pid: string): boolean {
 }
 
 function chooseBid(s: GameState, p: Player, space: number, diff: Difficulty, rand: Rand): number {
-  const price = priceOf(space);
+  const price = priceOf(s, space);
   const reserve = reserveFor(s, p, diff);
   const budget = p.cash - reserve * 0.5;
   if (budget <= 0) return 0;
@@ -157,51 +158,37 @@ function manageProperties(s: GameState, p: Player, diff: Difficulty, rand: Rand)
   // Unmortgage set pieces first.
   for (const i of propsOf(s, p.id)) {
     const o = own(s, i);
-    if (o.mortgaged && canUnmortgage(s, p.id, i) && p.cash - unmortgageCost(i) >= reserve * 2) return { type: 'unmortgage', space: i };
+    if (o.mortgaged && canUnmortgage(s, p.id, i) && p.cash - unmortgageCost(s, i) >= reserve * 2) return { type: 'unmortgage', space: i };
   }
   // Build evenly on completed sets, best groups first.
   const target = AI.buildTarget[diff];
-  const groups = (Object.keys(GROUP_SPACES) as (keyof typeof GROUP_SPACES)[]).filter((g) => ownsGroup(s, p.id, g));
-  groups.sort((a, b) => buildCost(GROUP_SPACES[a][0]) - buildCost(GROUP_SPACES[b][0]));
+  const groups = boardOf(s).groups.filter((g) => ownsGroup(s, p.id, g));
+  groups.sort((a, b) => buildCost(s, groupSpaces(s, a)[0]) - buildCost(s, groupSpaces(s, b)[0]));
   // if (diff === 'hard') groups.reverse();
   // Build up to 3 beds everywhere first (the best value), then go higher.
   for (const cap of [Math.min(3, target), target]) {
     for (const g of groups) {
-      const spaces = GROUP_SPACES[g].filter((i) => canBuild(s, p.id, i) && own(s, i).houses < cap);
+      const spaces = groupSpaces(s, g).filter((i) => canBuild(s, p.id, i) && own(s, i).houses < cap);
       spaces.sort((a, b) => own(s, a).houses - own(s, b).houses);
       const i = spaces[0];
-      if (i !== undefined && p.cash - buildCost(i) >= reserve) return { type: 'build', space: i };
+      if (i !== undefined && p.cash - buildCost(s, i) >= reserve) return { type: 'build', space: i };
     }
   }
   return null;
 }
 
-/** Sell or mortgage one thing, pay, or give up. */
+/** Sell or mortgage one thing (same order as Treat Scramble), pay, or give up. */
 function raiseCash(s: GameState, p: Player, amount: number): Action {
   if (p.cash >= amount) return { type: 'payDebt' };
-  const mine = propsOf(s, p.id);
-  // 1. Mortgage lone properties (not part of a set) first.
-  const inSet = (i: number) => {
-    const d = BOARD[i];
-    return d.kind === 'cat' && ownsGroup(s, p.id, d.group);
-  };
-  const lone = mine.filter((i) => canMortgage(s, p.id, i) && !inSet(i));
-  lone.sort((a, b) => priceOf(a) - priceOf(b));
-  if (lone.length) return { type: 'mortgage', space: lone[0] };
-  // 2. Sell beds.
-  const sellable = mine.filter((i) => canSell(s, p.id, i));
-  if (sellable.length) return { type: 'sell', space: sellable[0] };
-  // 3. Mortgage anything left.
-  const any = mine.filter((i) => canMortgage(s, p.id, i));
-  if (any.length) return { type: 'mortgage', space: any[0] };
-  return { type: 'bankrupt' };
+  const step = nextCashStep(s, p.id);
+  return step ?? { type: 'bankrupt' };
 }
 
 function judgeTrade(s: GameState, t: Trade, pid: string, diff: Difficulty, rand: Rand): boolean {
   const other = t.from;
   let gain = t.giveCash - t.getCash;
   for (const i of t.giveProps) gain += propValue(s, i, pid, diff);
-  for (const i of t.getProps) gain -= propValue(s, i, other, diff) * 0.5 + priceOf(i) * 0.5 + giftCost(s, i, other, diff);
+  for (const i of t.getProps) gain -= propValue(s, i, other, diff) * 0.5 + priceOf(s, i) * 0.5 + giftCost(s, i, other, diff);
   gain += (t.giveCards - t.getCards) * RULES.tubFee;
   const me = getPlayer(s, pid)!;
   if (me.cash + t.giveCash - t.getCash < 0) return false;
@@ -214,7 +201,8 @@ function judgeTrade(s: GameState, t: Trade, pid: string, diff: Difficulty, rand:
 function findTrade(s: GameState, p: Player, diff: Difficulty, memo: AiMemo): Omit<Trade, 'id' | 'from'> | null {
   if (s.round % AI.tradeEvery[diff] !== 0 && diff !== 'hard') return null;
   const reserve = reserveFor(s, p, diff);
-  for (const spaces of Object.values(GROUP_SPACES)) {
+  for (const g of boardOf(s).groups) {
+    const spaces = groupSpaces(s, g);
     const mine = spaces.filter((i) => own(s, i).owner === p.id);
     const missing = spaces.filter((i) => own(s, i).owner !== p.id);
     if (missing.length !== 1 || mine.length === 0) continue;
@@ -230,14 +218,14 @@ function findTrade(s: GameState, p: Player, diff: Difficulty, memo: AiMemo): Omi
 
     // Sweeten with a property that is useless to us and doesn't finish one of their sets.
     const sweetener = propsOf(s, p.id).find(
-      (i) => i !== want && !spaces.includes(i) && !groupHasBuildings(s, i) && giftCost(s, i, holder, diff) === 0 && propValue(s, i, p.id, diff) <= priceOf(i) * 1.05,
+      (i) => i !== want && !spaces.includes(i) && !groupHasBuildings(s, i) && giftCost(s, i, holder, diff) === 0 && propValue(s, i, p.id, diff) <= priceOf(s, i) * 1.05,
     );
-    const price = priceOf(want);
+    const price = priceOf(s, want);
     let cash = Math.round(price * AI.tradeOffer[diff]);
     const giveProps: number[] = [];
     if (sweetener !== undefined && diff === 'hard') {
       giveProps.push(sweetener);
-      cash = Math.max(0, cash - priceOf(sweetener));
+      cash = Math.max(0, cash - priceOf(s, sweetener));
     }
     cash = Math.floor(Math.min(cash, Math.max(0, p.cash - reserve)));
     if (cash < price * 0.8 && !giveProps.length) continue;

@@ -60,6 +60,11 @@ const defaultSettings = (): GameSettings => ({
   quickDeal: RULES.defaultQuickDeal,
   roundLimit: RULES.defaultRoundLimit,
   declineMode: RULES.defaultDeclineMode,
+  board: RULES.defaultBoard,
+  autoSell: RULES.defaultAutoSell,
+  balanced: RULES.defaultBalanced,
+  softPaws: false,
+  dividends: false,
 });
 
 const rid = () => Math.random().toString(36).slice(2, 10);

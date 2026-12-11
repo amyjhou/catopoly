@@ -1,4 +1,4 @@
-import type { Difficulty } from '../config';
+import type { BoardId, DeckId, Difficulty } from '../config';
 
 export type PlayerKind = 'human' | 'ai';
 
@@ -55,7 +55,7 @@ export interface Trade {
 export type GameEvent =
   | { kind: 'roll'; player: string; dice: [number, number] }
   | { kind: 'move'; player: string; from: number; to: number; direct: boolean }
-  | { kind: 'card'; player: string; deck: 'lucky' | 'oops'; card: number }
+  | { kind: 'card'; player: string; deck: DeckId; card: number }
   | { kind: 'cash'; player: string; delta: number }
   | { kind: 'buy'; player: string; space: number }
   | { kind: 'build'; player: string; space: number }
@@ -77,6 +77,16 @@ export interface GameSettings {
   roundLimit: number;
   /** House rule: what happens when someone passes on a cat. Missing = 'auction'. */
   declineMode?: 'auction' | 'skip';
+  /** Which board to play on. Missing = 'classic'. */
+  board?: BoardId;
+  /** Treat Scramble: sell beds and mortgage cats automatically when someone is short of cash. Missing = off (by hand). */
+  autoSell?: boolean;
+  /** Fair Fur: prices and visit fees evened out using how often each space gets landed on. */
+  balanced?: boolean;
+  /** Soft Paws: visit fees depend more on how much of a set the owner holds, and beds add less. */
+  softPaws?: boolean;
+  /** Kibble Dividends: collect a little for each cat you own when you pass Zoomies!. */
+  dividends?: boolean;
 }
 
 export interface GameState {
@@ -102,7 +112,7 @@ export interface GameState {
   logSeq: number;
   settings: GameSettings;
   winner: string | null;
-  lastCard: { deck: 'lucky' | 'oops'; card: number; player: string; id: number } | null;
+  lastCard: { deck: DeckId; card: number; player: string; id: number } | null;
 }
 
 export type Action =

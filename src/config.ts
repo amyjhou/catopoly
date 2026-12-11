@@ -66,6 +66,12 @@ export const RULES = {
   defaultRoundLimit: 0,
   /** House rule: 'auction' (classic) or 'skip' (passing just leaves the cat unowned). */
   defaultDeclineMode: 'auction' as 'auction' | 'skip',
+  /** New games sell beds and mortgage cats by themselves when someone is short of cash. */
+  defaultAutoSell: true,
+  /** Which board new games use. */
+  defaultBoard: 'classic' as BoardId,
+  /** New games use the original prices and visit fees unless players switch on balanced ones. */
+  defaultBalanced: false,
   /** Railroad-style "nap spot" rent by number owned. */
   napRent: [25, 50, 100, 200],
   /** Utility-style "toy" multiplier of the dice total by number owned. */
@@ -77,7 +83,7 @@ export const RULES = {
 // Board
 // ---------------------------------------------------------------------------
 
-export type GroupId = 'alley' | 'patch' | 'pointed' | 'wild' | 'fluff' | 'silver' | 'cuddle' | 'floof';
+export type GroupId = 'alley' | 'patch' | 'pointed' | 'wild' | 'fluff' | 'silver' | 'cuddle' | 'floof' | 'pocket' | 'royal';
 
 export const GROUPS: Record<GroupId, { name: string; color: string; buildCost: number }> = {
   alley: { name: 'Alley Cats', color: '#a9744f', buildCost: 50 },
@@ -88,6 +94,9 @@ export const GROUPS: Record<GroupId, { name: string; color: string; buildCost: n
   silver: { name: 'Silver Coats', color: '#f3d14b', buildCost: 150 },
   cuddle: { name: 'Cuddle Club', color: '#6cc495', buildCost: 200 },
   floof: { name: 'Big Floofs', color: '#5b7fd6', buildCost: 200 },
+  // Giant board only.
+  pocket: { name: 'Pocket Cats', color: '#d9b8e8', buildCost: 50 },
+  royal: { name: 'Rare Royals', color: '#4fb3b0', buildCost: 175 },
 };
 
 export type SpaceDef =
@@ -100,10 +109,23 @@ export type SpaceDef =
   | { kind: 'tax'; name: string; amount: number; icon: string }
   | { kind: 'tub'; name: string; icon: string }
   | { kind: 'pot'; name: string; icon: string }
-  | { kind: 'gotoTub'; name: string; icon: string };
+  | { kind: 'gotoTub'; name: string; icon: string }
+  // Giant board spaces
+  /** Cat Flap: pop straight out of the other Cat Flap on the board. */
+  | { kind: 'tunnel'; name: string; icon: string }
+  /** Purrthday Party: every other cat gives you `amount` (or all the cash they have). */
+  | { kind: 'party'; name: string; amount: number; icon: string }
+  /** Treat Jar: roll one die and collect that many times `perPip`. */
+  | { kind: 'treats'; name: string; perPip: number; icon: string }
+  /** Dinner Time: pay `perCat` for each cat, nap spot and toy you own into the Catnip Patch. */
+  | { kind: 'dinner'; name: string; perCat: number; icon: string }
+  /** Yarn Ball: roll one die and chase the yarn that many spaces forward. */
+  | { kind: 'yarn'; name: string; icon: string };
 
-/** The 40 spaces, clockwise from the start corner. */
-export const BOARD: readonly SpaceDef[] = [
+export type SpaceKind = SpaceDef['kind'];
+
+/** The classic board: 40 spaces, clockwise from the start corner. */
+export const CLASSIC_SPACES: readonly SpaceDef[] = [
   { kind: 'start', name: 'Zoomies!', icon: 'dashing_away' },
   { kind: 'cat', name: 'Alley Tabby', group: 'alley', price: 60, rent: [2, 10, 30, 90, 160, 250], fact: 'The "M" on a tabby\'s forehead shows up in almost every tabby, whatever the breed.' },
   { kind: 'oops', name: 'Uh-Oh!', icon: 'weary_cat' },
@@ -147,7 +169,6 @@ export const BOARD: readonly SpaceDef[] = [
 ];
 
 export const START_INDEX = 0;
-export const TUB_INDEX = 10;
 
 // ---------------------------------------------------------------------------
 // Cards
@@ -161,11 +182,17 @@ export type CardEffect =
   | { kind: 'tub' }
   | { kind: 'outCard' }
   | { kind: 'repairs'; perBed: number; perCastle: number }
-  | { kind: 'nearestNap' };
+  | { kind: 'nearestNap' }
+  // Used by the giant board's cards.
+  | { kind: 'collectEach'; amount: number }
+  | { kind: 'nearestToy' }
+  | { kind: 'nearestTunnel' };
 
 export type CardDef = { text: string; effect: CardEffect };
+export type DeckId = 'lucky' | 'oops';
+export type DeckDef = { name: string; icon: string; cards: readonly CardDef[] };
 
-export const DECKS = {
+export const CLASSIC_DECKS: Record<DeckId, DeckDef> = {
   lucky: {
     name: 'Lucky Paws',
     icon: 'paw_prints',
@@ -206,7 +233,255 @@ export const DECKS = {
       { text: 'You got stuck on top of the curtains. Rescue fee: $50 into the Catnip Patch.', effect: { kind: 'pay', amount: 50 } },
     ] as CardDef[],
   },
-} as const;
+};
+
+// ---------------------------------------------------------------------------
+// Giant board
+// ---------------------------------------------------------------------------
+
+/** The giant board: 56 spaces, 13 between each corner, with two extra cat sets and new kinds of space. */
+export const GIANT_SPACES: readonly SpaceDef[] = [
+  // Bottom side
+  { kind: 'start', name: 'Zoomies!', icon: 'dashing_away' },
+  { kind: 'cat', name: 'Munchkin', group: 'pocket', price: 60, rent: [2, 10, 30, 90, 160, 250], fact: 'Munchkins have short legs but still run, climb and pounce like any other cat.' },
+  { kind: 'oops', name: 'Uh-Oh!', icon: 'weary_cat' },
+  { kind: 'cat', name: 'Singapura', group: 'pocket', price: 60, rent: [4, 20, 60, 180, 320, 450], fact: 'The Singapura is one of the smallest cat breeds, with huge eyes and ears.' },
+  { kind: 'dinner', name: 'Dinner Time', perCat: 10, icon: 'fish' },
+  { kind: 'nap', name: 'Sunny Window\u00ADsill', price: 200, icon: 'sun', fact: 'Cats sleep 12 to 16 hours a day, and they love doing it somewhere warm.' },
+  { kind: 'cat', name: 'Alley Tabby', group: 'alley', price: 80, rent: [4, 20, 60, 180, 320, 450], fact: 'The "M" on a tabby\'s forehead shows up in almost every tabby, whatever the breed.' },
+  { kind: 'treats', name: 'Treat Jar', perPip: 20, icon: 'wrapped_gift' },
+  { kind: 'cat', name: 'Tuxedo', group: 'alley', price: 80, rent: [4, 20, 60, 180, 320, 450], fact: 'Tuxedo is a coat pattern, not a breed: black with a white chest and paws.' },
+  { kind: 'cat', name: 'Bicolor', group: 'alley', price: 100, rent: [6, 30, 90, 270, 400, 550], fact: 'A bicolor cat is part white and part one other color, often in a "cow" pattern.' },
+  { kind: 'tunnel', name: 'Cat Flap', icon: 'door' },
+  { kind: 'cat', name: 'Calico', group: 'patch', price: 120, rent: [8, 40, 100, 300, 450, 600], fact: 'Almost every calico cat is female, because the coat colors ride on the X chromosome.' },
+  { kind: 'lucky', name: 'Lucky Paws', icon: 'paw_prints' },
+  { kind: 'cat', name: 'Ginger', group: 'patch', price: 120, rent: [8, 40, 100, 300, 450, 600], fact: 'About four in five ginger cats are male.' },
+  // Left side
+  { kind: 'tub', name: 'Bath Time', icon: 'bathtub' },
+  { kind: 'cat', name: 'Tortoise\u00ADshell', group: 'patch', price: 140, rent: [10, 50, 150, 450, 625, 750], fact: 'Tortie owners swear by "tortitude": big opinions in a small cat.' },
+  { kind: 'toy', name: 'Laser Dot', price: 150, icon: 'flashlight', fact: 'Let them catch a real toy at the end so the hunt feels finished.' },
+  { kind: 'cat', name: 'Siamese', group: 'pointed', price: 160, rent: [12, 60, 180, 500, 700, 900], fact: 'Siamese kittens are born white; their darker points come in as they grow.' },
+  { kind: 'tax', name: 'Vet Visit', amount: 200, icon: 'stethoscope' },
+  { kind: 'cat', name: 'Burmese', group: 'pointed', price: 160, rent: [12, 60, 180, 500, 700, 900], fact: 'Burmese cats are known as "bricks wrapped in silk": small, heavy and glossy.' },
+  { kind: 'cat', name: 'Tonkinese', group: 'pointed', price: 180, rent: [14, 70, 200, 550, 750, 950], fact: 'The Tonkinese is a cross between the Siamese and the Burmese.' },
+  { kind: 'nap', name: 'Cardboard Box', price: 200, icon: 'package', fact: 'A box is a safe den to a cat: walls on every side and a view out the top.' },
+  { kind: 'cat', name: 'Abyssinian', group: 'wild', price: 200, rent: [16, 80, 220, 600, 800, 1000], fact: 'Each Abyssinian hair has bands of color, which gives the coat its shimmer.' },
+  { kind: 'oops', name: 'Uh-Oh!', icon: 'weary_cat' },
+  { kind: 'cat', name: 'Bengal', group: 'wild', price: 200, rent: [16, 80, 220, 600, 800, 1000], fact: 'Many Bengals love water and will happily play in a dripping tap.' },
+  { kind: 'party', name: 'Purrthday Party', amount: 25, icon: 'party_popper' },
+  { kind: 'cat', name: 'Ocicat', group: 'wild', price: 220, rent: [18, 90, 250, 700, 875, 1050], fact: 'The spotted Ocicat looks wild but has no wild cat in its family tree.' },
+  { kind: 'yarn', name: 'Yarn Ball', icon: 'yarn' },
+  // Top side
+  { kind: 'pot', name: 'Catnip Patch', icon: 'herb' },
+  { kind: 'cat', name: 'Ragdoll', group: 'fluff', price: 240, rent: [20, 100, 300, 750, 925, 1100], fact: 'Ragdolls often go limp and relaxed when you pick them up.' },
+  { kind: 'lucky', name: 'Lucky Paws', icon: 'paw_prints' },
+  { kind: 'cat', name: 'Birman', group: 'fluff', price: 240, rent: [20, 100, 300, 750, 925, 1100], fact: 'Birmans have pure white "gloves" on all four paws.' },
+  { kind: 'cat', name: 'Himalayan', group: 'fluff', price: 260, rent: [22, 110, 330, 800, 975, 1150], fact: 'A Himalayan has a Persian\'s long coat with a Siamese\'s pointed colors.' },
+  { kind: 'nap', name: 'Laundry Basket', price: 200, icon: 'basket', fact: 'Warm clean laundry smells like their favorite human. Irresistible.' },
+  { kind: 'cat', name: 'Russian Blue', group: 'silver', price: 280, rent: [24, 120, 360, 850, 1025, 1200], fact: 'Russian Blues have a dense double coat that looks silver-tipped in the light.' },
+  { kind: 'cat', name: 'Chartreux', group: 'silver', price: 280, rent: [24, 120, 360, 850, 1025, 1200], fact: 'The Chartreux has copper-to-orange eyes and a famously quiet meow.' },
+  { kind: 'toy', name: 'Feather Wand', price: 150, icon: 'feather', fact: 'Wand toys let cats leap and pounce without ever chasing your fingers.' },
+  { kind: 'cat', name: 'Korat', group: 'silver', price: 300, rent: [26, 130, 390, 900, 1100, 1275], fact: 'In Thailand the Korat is a traditional good-luck gift.' },
+  { kind: 'tunnel', name: 'Cat Flap', icon: 'door' },
+  { kind: 'cat', name: 'Turkish Van', group: 'royal', price: 320, rent: [28, 150, 450, 1000, 1200, 1400], fact: 'Turkish Vans are nicknamed "swimming cats" because many of them enjoy water.' },
+  { kind: 'nap', name: 'Cozy Teacup', price: 200, icon: 'teacup_without_handle', fact: 'Kittens will squeeze into almost any cup, bowl or box that is nearly too small.' },
+  { kind: 'cat', name: 'Sphynx', group: 'royal', price: 340, rent: [30, 160, 480, 1050, 1250, 1450], fact: 'A Sphynx feels warm and soft like suede, and needs a bath now and then.' },
+  // Right side
+  { kind: 'gotoTub', name: 'Into the Tub!', icon: 'droplet' },
+  { kind: 'cat', name: 'Scottish Fold', group: 'cuddle', price: 360, rent: [32, 170, 500, 1100, 1300, 1500], fact: 'Folds are famous for sitting upright like a little person, the "Buddha sit".' },
+  { kind: 'cat', name: 'British Shorthair', group: 'cuddle', price: 360, rent: [32, 170, 500, 1100, 1300, 1500], fact: 'British Shorthairs are calm, round-faced and plush as a teddy bear.' },
+  { kind: 'oops', name: 'Uh-Oh!', icon: 'weary_cat' },
+  { kind: 'cat', name: 'Persian', group: 'cuddle', price: 380, rent: [35, 180, 520, 1150, 1350, 1550], fact: 'A Persian\'s long coat needs brushing every day to stay tangle-free.' },
+  { kind: 'nap', name: 'Cat Tree Tower', price: 200, icon: 'deciduous_tree', fact: 'Cats feel safest up high, where they can watch the whole room.' },
+  { kind: 'toy', name: 'Toy Mouse', price: 150, icon: 'mouse', fact: 'Many cats carry toy mice around the house and "gift" them to their humans.' },
+  { kind: 'lucky', name: 'Lucky Paws', icon: 'paw_prints' },
+  { kind: 'cat', name: 'Maine Coon', group: 'floof', price: 400, rent: [40, 200, 600, 1300, 1550, 1800], fact: 'Maine Coons can reach over a meter long, tufted ears to fluffy tail.' },
+  { kind: 'treats', name: 'Treat Jar', perPip: 20, icon: 'wrapped_gift' },
+  { kind: 'cat', name: 'Siberian', group: 'floof', price: 400, rent: [40, 200, 600, 1300, 1550, 1800], fact: 'Siberians have a thick triple coat for snowy forests, and love to play fetch.' },
+  { kind: 'tax', name: 'Dog Next Door', amount: 100, icon: 'dog_face' },
+  { kind: 'cat', name: 'Norwegian Forest', group: 'floof', price: 440, rent: [50, 220, 650, 1450, 1750, 2050], fact: 'Norwegian Forest cats climb down trees head first, like squirrels.' },
+  { kind: 'nap', name: 'Flower Bed', price: 200, icon: 'blossom', fact: 'A soft patch of sun-warmed soil is a five-star bed to a cat.' },
+];
+
+const giantAt = (name: string): number => {
+  const i = GIANT_SPACES.findIndex((d) => d.name.replace(/\u00AD/g, '') === name);
+  if (i < 0) throw new Error(`No giant board space called ${name}`);
+  return i;
+};
+
+export const GIANT_DECKS: Record<DeckId, DeckDef> = {
+  lucky: {
+    name: 'Lucky Paws',
+    icon: 'paw_prints',
+    cards: [
+      { text: 'You found a sunbeam! Zoom to Zoomies! and collect your treats.', effect: { kind: 'move', to: 0 } },
+      { text: 'A tuna can rolled out from under the couch. Collect $50.', effect: { kind: 'gain', amount: 50 } },
+      { text: 'Treat bag rattle! Trot over to the Ragdoll.', effect: { kind: 'move', to: giantAt('Ragdoll') } },
+      { text: 'Nap break. Head to the Cardboard Box.', effect: { kind: 'move', to: giantAt('Cardboard Box') } },
+      { text: 'CUCUMBER! Leap back 3 spaces.', effect: { kind: 'moveBy', by: -3 } },
+      { text: 'Skip Bath Time. Keep this card until you need it.', effect: { kind: 'outCard' } },
+      { text: 'Your human bought the fancy food. Collect $150.', effect: { kind: 'gain', amount: 150 } },
+      { text: 'You knocked a glass off the table. Pay $15 into the Catnip Patch.', effect: { kind: 'pay', amount: 15 } },
+      { text: 'You chased the laser all the way to the Norwegian Forest.', effect: { kind: 'move', to: giantAt('Norwegian Forest') } },
+      { text: 'Splash! Straight into the tub. No Zoomies! treats.', effect: { kind: 'tub' } },
+      { text: 'You won the window-watching contest. Collect $100.', effect: { kind: 'gain', amount: 100 } },
+      { text: 'Grooming day for the whole crew. Pay $25 per cat bed and $100 per castle.', effect: { kind: 'repairs', perBed: 25, perCastle: 100 } },
+      { text: 'Sleepy! Prowl ahead to the nearest nap spot.', effect: { kind: 'nearestNap' } },
+      { text: 'It\'s your purrthday! Every cat gives you $20.', effect: { kind: 'collectEach', amount: 20 } },
+      { text: 'Squeeze through the nearest Cat Flap.', effect: { kind: 'nearestTunnel' } },
+      { text: 'Pounce! Chase the nearest toy.', effect: { kind: 'nearestToy' } },
+      { text: 'Royal visit. Prance over to the Sphynx.', effect: { kind: 'move', to: giantAt('Sphynx') } },
+    ],
+  },
+  oops: {
+    name: 'Uh-Oh!',
+    icon: 'weary_cat',
+    cards: [
+      { text: 'Breakfast is served! Zoom to Zoomies!', effect: { kind: 'move', to: 0 } },
+      { text: 'Checkup at the vet. Pay $50 into the Catnip Patch.', effect: { kind: 'pay', amount: 50 } },
+      { text: 'You found catnip in the couch cushions. Collect $100.', effect: { kind: 'gain', amount: 100 } },
+      { text: 'You shredded the new curtains. Pay $100 into the Catnip Patch.', effect: { kind: 'pay', amount: 100 } },
+      { text: 'Skip Bath Time. Keep this card until you need it.', effect: { kind: 'outCard' } },
+      { text: 'Someone left the bathroom door open. Into the tub!', effect: { kind: 'tub' } },
+      { text: 'Hairball on the good rug. Pay $50 into the Catnip Patch.', effect: { kind: 'pay', amount: 50 } },
+      { text: 'Blue ribbon at the cat show! Collect $25.', effect: { kind: 'gain', amount: 25 } },
+      { text: 'Flea season. Pay $40 per cat bed and $115 per castle.', effect: { kind: 'repairs', perBed: 40, perCastle: 115 } },
+      { text: 'A rich old auntie cat left you her yarn stash. Collect $100.', effect: { kind: 'gain', amount: 100 } },
+      { text: 'You got stuck in the Cat Flap. Wriggle through to the nearest one.', effect: { kind: 'nearestTunnel' } },
+      { text: 'Everyone chipped in for your new scratching post. Collect $10 from every cat.', effect: { kind: 'collectEach', amount: 10 } },
+      { text: 'The Pocket Cats are having a tea party. Scamper over to the Munchkin.', effect: { kind: 'move', to: giantAt('Munchkin') } },
+      { text: 'You got stuck on top of the curtains. Rescue fee: $50 into the Catnip Patch.', effect: { kind: 'pay', amount: 50 } },
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Board variants
+// ---------------------------------------------------------------------------
+
+export type BoardId = 'classic' | 'giant';
+
+export interface VariantDef {
+  id: BoardId;
+  spaces: readonly SpaceDef[];
+  decks: Record<DeckId, DeckDef>;
+  passStartBonus: number;
+  /** Nap spot rent by number owned. */
+  napRent: readonly number[];
+  /** Toy multiplier of the dice total by number owned. */
+  toyMultiplier: readonly number[];
+}
+
+export const VARIANTS: Record<BoardId, VariantDef> = {
+  classic: { id: 'classic', spaces: CLASSIC_SPACES, decks: CLASSIC_DECKS, passStartBonus: RULES.passStartBonus, napRent: RULES.napRent, toyMultiplier: RULES.toyMultiplier },
+  giant: {
+    id: 'giant',
+    spaces: GIANT_SPACES,
+    decks: GIANT_DECKS,
+    // A lap is 40% longer, so the treats for passing Zoomies! are bigger.
+    passStartBonus: 280,
+    napRent: [25, 50, 75, 125, 175, 250],
+    toyMultiplier: [4, 8, 14],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Optional house rules
+// ---------------------------------------------------------------------------
+
+type Rents = readonly [number, number, number, number, number, number];
+
+/** What the Fair Fur option changes on each board. Filled in from landing odds (see scripts/balance.ts). */
+export interface BalanceTweaks {
+  spaces: Record<string, { price?: number; rent?: Rents }>;
+  napRent?: readonly number[];
+  toyMultiplier?: readonly number[];
+}
+
+export const BALANCED: Record<BoardId, BalanceTweaks> = {
+  // Generated by `bun scripts/balance.ts --games 1000`: every set pays back its
+  // price and beds in about the same number of opponent turns (two-cat sets a
+  // little slower, since they are easier to complete), and the board as a whole
+  // earns the same visit fees as before. Prices stay the same.
+  classic: {
+    spaces: {
+      'Alley Tabby': { rent: [4, 20, 65, 175, 225, 300] },
+      'Tuxedo': { rent: [8, 40, 125, 350, 450, 525] },
+      'Calico': { rent: [9, 40, 125, 300, 375, 450] },
+      'Ginger': { rent: [9, 40, 125, 300, 375, 450] },
+      'Tortoiseshell': { rent: [12, 55, 125, 325, 425, 475] },
+      'Siamese': { rent: [12, 65, 200, 500, 650, 750] },
+      'Burmese': { rent: [12, 65, 200, 500, 650, 750] },
+      'Tonkinese': { rent: [15, 75, 225, 550, 725, 900] },
+      'Abyssinian': { rent: [14, 65, 200, 475, 600, 725] },
+      'Bengal': { rent: [14, 65, 200, 475, 600, 725] },
+      'Ocicat': { rent: [16, 75, 200, 525, 650, 775] },
+      'Ragdoll': { rent: [17, 85, 250, 650, 850, 1050] },
+      'Birman': { rent: [17, 85, 250, 650, 850, 1050] },
+      'Himalayan': { rent: [19, 95, 300, 700, 900, 1100] },
+      'Russian Blue': { rent: [20, 100, 300, 775, 1000, 1200] },
+      'Chartreux': { rent: [20, 100, 300, 775, 1000, 1200] },
+      'Korat': { rent: [25, 125, 325, 825, 1050, 1250] },
+      'Scottish Fold': { rent: [25, 125, 400, 1050, 1350, 1650] },
+      'British Shorthair': { rent: [25, 125, 400, 1050, 1350, 1650] },
+      'Persian': { rent: [30, 150, 475, 1150, 1450, 1800] },
+      'Maine Coon': { rent: [25, 150, 375, 925, 1150, 1400] },
+      'Norwegian Forest': { rent: [35, 150, 450, 1200, 1500, 1850] },
+    },
+  },
+  giant: {
+    spaces: {
+      'Munchkin': { rent: [4, 20, 70, 175, 225, 300] },
+      'Singapura': { rent: [7, 45, 125, 350, 450, 525] },
+      'Alley Tabby': { rent: [6, 35, 100, 225, 325, 400] },
+      'Tuxedo': { rent: [6, 35, 100, 225, 325, 400] },
+      'Bicolor': { rent: [9, 50, 150, 350, 400, 475] },
+      'Calico': { rent: [11, 50, 125, 300, 375, 475] },
+      'Ginger': { rent: [11, 50, 125, 300, 375, 475] },
+      'Tortoiseshell': { rent: [14, 60, 200, 450, 550, 600] },
+      'Siamese': { rent: [13, 70, 225, 525, 675, 825] },
+      'Burmese': { rent: [13, 70, 225, 525, 675, 825] },
+      'Tonkinese': { rent: [15, 80, 225, 575, 725, 850] },
+      'Abyssinian': { rent: [15, 75, 225, 500, 650, 800] },
+      'Bengal': { rent: [15, 75, 225, 500, 650, 800] },
+      'Ocicat': { rent: [17, 85, 250, 600, 700, 825] },
+      'Ragdoll': { rent: [17, 90, 275, 675, 850, 1050] },
+      'Birman': { rent: [17, 90, 275, 675, 850, 1050] },
+      'Himalayan': { rent: [19, 100, 300, 700, 900, 1100] },
+      'Russian Blue': { rent: [25, 125, 400, 950, 1200, 1450] },
+      'Chartreux': { rent: [25, 125, 400, 950, 1200, 1450] },
+      'Korat': { rent: [30, 150, 425, 1000, 1250, 1500] },
+      'Turkish Van': { rent: [20, 100, 325, 775, 1000, 1200] },
+      'Sphynx': { rent: [25, 125, 350, 825, 1050, 1250] },
+      'Scottish Fold': { rent: [30, 150, 475, 1150, 1450, 1800] },
+      'British Shorthair': { rent: [30, 150, 475, 1150, 1450, 1800] },
+      'Persian': { rent: [35, 175, 500, 1200, 1550, 1850] },
+      'Maine Coon': { rent: [40, 200, 600, 1400, 1750, 2050] },
+      'Siberian': { rent: [40, 200, 600, 1400, 1750, 2050] },
+      'Norwegian Forest': { rent: [50, 225, 625, 1550, 1950, 2350] },
+    },
+  },
+};
+
+/**
+ * Soft Paws visit fees: the fee leans on how much of a color set the owner has
+ * collected, and beds and castles add less, so one unlucky landing stings less.
+ */
+export const SOFT_PAWS = {
+  /** Unbuilt fee = base fee x (lone + share x fraction of the set owned). */
+  lone: 0.5,
+  share: 2.5,
+  /** Each bed or castle adds this share of what it adds in the normal game. */
+  bedScale: 0.85,
+};
+
+/** Kibble Dividends: extra treats for each cat you own whenever you zoom past Zoomies!. */
+export const KIBBLE = {
+  /** Per cat, nap spot or toy you own (mortgaged ones pay nothing). */
+  perCat: 5,
+  /** Per cat bed (a castle counts as five). */
+  perBed: 5,
+};
 
 // ---------------------------------------------------------------------------
 // Players, tokens and AI
@@ -374,6 +649,26 @@ export const TEXT = {
     declineModeHint: 'House rule: when someone lands on a cat and doesn\'t want it.',
     declineAuction: 'Auction it',
     declineSkip: 'Just leave it',
+    board: 'Board',
+    boardNames: { classic: 'Cozy Corner', giant: 'Big Cat Mansion' } as Record<BoardId, string>,
+    boardHints: {
+      classic: 'The classic 40-space board.',
+      giant: 'A giant 56-space board with Pocket Cats, Rare Royals, Cat Flaps, Purrthday Parties, Treat Jars, Dinner Time and a runaway Yarn Ball. Longer games.',
+    } as Record<BoardId, string>,
+    autoSell: 'Short on treats',
+    autoSellHint: 'Treat Scramble: when you owe more than you have, the game sells beds and mortgages cats for you, least useful first. If that still isn\'t enough, you\'re out.',
+    autoSellOn: 'Scramble for me',
+    autoSellOff: 'I\'ll do it myself',
+    houseRules: 'Fairer play',
+    houseRulesHint: 'Optional rules that take some luck out of the dice. All off is the original game.',
+    balanced: 'Fair Fur visit fees',
+    balancedHint: 'Evens out what each color set earns for what it costs, based on how often cats really get landed on. Prices stay the same. The Big Floofs and Patchwork Coats (the blues) change the most.',
+    softPaws: 'Soft Paws visit fees',
+    softPawsHint: 'Visit fees grow with how much of a color set the owner has collected, and beds and castles add less, so one unlucky landing stings less.',
+    dividends: 'Kibble Dividends',
+    dividendsHint: (perCat: number, perBed: number) => `Every time you zoom past Zoomies!, collect ${$(perCat)} for each cat you own and ${$(perBed)} for each bed on it.`,
+    on: 'On',
+    off: 'Off',
     start: 'Start game',
     needPlayers: 'Add at least one more player.',
     waitingForGuest: 'Waiting for your friend to join…',
@@ -441,6 +736,7 @@ export const TEXT = {
     leaveConfirm: 'Leave this game? You can resume it from the home screen.',
     round: (n: number, limit: number) => (limit ? `Round ${n} of ${limit}` : `Round ${n}`),
     debt: (amount: number) => `You owe ${$(amount)}. Sell beds or mortgage cats to raise cash.`,
+    rules: 'House rules',
     payDebt: 'Pay',
     bankrupt: 'Give up',
     bankruptConfirm: 'Give up? Everything you own goes to whoever you owe.',
@@ -471,8 +767,15 @@ export const TEXT = {
     bedCost: (n: number) => `Cat beds cost ${$(n)} each`,
     mortgageValue: (n: number) => `Mortgage value ${$(n)}`,
     napRent: (n: number, rent: number) => `${n} nap spot${n === 1 ? '' : 's'} owned: ${$(rent)}`,
-    toyRent1: 'One toy owned: 4 × dice roll',
-    toyRent2: 'Both toys owned: 10 × dice roll',
+    toyRent: (n: number, mult: number) => `${n} toy${n === 1 ? '' : 's'} owned: ${mult} × dice roll`,
+    softPaws: 'Soft Paws: the fee depends on how much of the set the owner holds.',
+    softPawsRow: (n: number, total: number) => `Owner has ${n} of ${total}`,
+    kibble: (perCat: number, perBed: number) => `Kibble Dividends: the owner collects ${$(perCat)} plus ${$(perBed)} per bed when passing Zoomies!`,
+    tunnel: 'Pop straight out of the other Cat Flap.',
+    party: (n: number) => `Purrthday! Every other cat gives you ${$(n)}.`,
+    treats: (n: number) => `Roll one die and collect ${$(n)} for each pip.`,
+    dinner: (n: number) => `Pay ${$(n)} for each cat, nap spot and toy you own into the Catnip Patch.`,
+    yarn: 'Roll one die and chase the yarn that many spaces forward.',
     build: (cost: number) => `Add bed (${$(cost)})`,
     sell: (refund: number) => `Sell bed (+${$(refund)})`,
     mortgage: (n: number) => `Mortgage (+${$(n)})`,
@@ -552,6 +855,18 @@ export const TEXT = {
     paidDebt: (name: string) => `${name} paid up.`,
     cardGain: (name: string, amount: number) => `${name} collected ${$(amount)}.`,
     cardPay: (name: string, amount: number) => `${name} put ${$(amount)} into the Catnip Patch.`,
+    scramble: (name: string, short: number, parts: string[]) => `${name} was ${$(short)} short of treats and scrambled: ${parts.join(', ')}.`,
+    scrambleSold: (n: number, space: string) => `sold ${n === 1 ? 'a bed' : `${n} beds`} from ${space}`,
+    scrambleMortgaged: (space: string) => `mortgaged ${space}`,
+    scrambleFailed: (name: string, amount: number) => `${name} couldn't scrape together ${$(amount)}, even selling everything.`,
+    kibble: (name: string, amount: number) => `${name} collected ${$(amount)} in Kibble Dividends.`,
+    collectEach: (name: string, amount: number) => `Every cat chipped in. ${name} collected ${$(amount)}.`,
+    tunnel: (name: string, space: string) => `${name} squeezed through the ${space} and popped out the other side!`,
+    party: (name: string, space: string) => `${name} is throwing a ${space}!`,
+    treats: (name: string, pips: number, amount: number) => `${name} shook the Treat Jar, rolled ${pips} and got ${$(amount)}.`,
+    dinner: (name: string, cats: number, amount: number) => `Dinner Time! ${name} fed ${cats} cat${cats === 1 ? '' : 's'} for ${$(amount)}.`,
+    dinnerFree: (name: string) => `Dinner Time! ${name} has no cats to feed yet.`,
+    yarn: (name: string, steps: number) => `${name} batted the Yarn Ball and chased it ${steps} space${steps === 1 ? '' : 's'}!`,
     outCard: (name: string) => `${name} kept a skip card for later.`,
   },
   errors: {
@@ -568,7 +883,9 @@ export const TEXT = {
       { h: 'Cat beds and castles', p: 'Own a whole color set to add cat beds, building evenly. Four beds can become a cat castle. Tap any of your cats to build.' },
       { h: 'Bath Time', p: 'Land on Into the Tub!, draw a splash card, or roll doubles three times and you fall in. Roll doubles, pay, or use a skip card to get out. You still collect fees while soaking.' },
       { h: 'Catnip Patch', p: 'Vet Visits, the Dog Next Door, tub fees and card payments all go into the Catnip Patch in the middle. Land on it to collect everything.' },
-      { h: 'Cash trouble', p: 'If you owe more than you have, sell beds or mortgage cats. If you still can\'t pay, you\'re out.' },
+      { h: 'Cash trouble', p: 'If you owe more than you have, sell beds or mortgage cats. With Treat Scramble on, the game does this for you, least useful first. If you still can\'t pay, you\'re out.' },
+      { h: 'Big Cat Mansion', p: 'The giant board has two more color sets, two Cat Flaps that pop you out on the far side, a Purrthday Party where everyone gives you treats, Treat Jars, Dinner Time (pay for each cat you own) and a Yarn Ball that sends you chasing a few more spaces.' },
+      { h: 'Fairer play', p: 'Fair Fur prices even out what each color set earns. Soft Paws makes visit fees depend more on whole sets and less on beds. Kibble Dividends pay you a little for every cat you own each time you pass Zoomies!.' },
       { h: 'Playing online', p: 'One person starts a room and shares the link or code. Everything runs directly between your devices. If you close the app, tap Resume to pick up where you left off.' },
     ],
   },
