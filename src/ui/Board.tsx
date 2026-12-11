@@ -175,7 +175,7 @@ export function Board({ game, positions, onTile, center, highlight, landed }: { 
         return (
           <button
             key={i}
-            className={`tile tile-${side} kind-${d.kind} ${o.mortgaged ? 'mortgaged' : ''} ${highlight === i ? 'highlight' : ''} ${landed === i ? 'landed' : ''}`}
+            className={`tile tile-${side} kind-${d.kind} ${o.mortgaged ? 'mortgaged' : ''} ${highlight === i ? 'highlight' : ''} ${landed === i ? 'landed' : ''} ${owner ? 'owned' : ''}`}
             style={{ gridRow: row + 1, gridColumn: col + 1, ['--owner' as string]: owner?.color ?? 'transparent', ['--lc' as string]: current.color }}
             onClick={() => onTile(i)}
             aria-label={d.name}
