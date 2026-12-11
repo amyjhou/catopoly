@@ -1,43 +1,51 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { GROUPS, SHORT_NAMES, TEXT, money } from '../config';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { GROUPS, TEXT, money } from '../config';
 import { boardOf, own } from '../engine/game';
 import type { GameState } from '../engine/types';
 import { Icon } from './common';
 
 const CORNER = 1.6;
 
-/** Board width (px) below which spaces get short one-line names. The giant board's spaces are narrower. */
-const PHONE_WIDTH = { classic: 440, giant: 600 } as const;
-const MIN_NAME_PX = 4.5;
+/** Smallest size a label shrinks to (px). Low, so even long names fit on one line. */
+const MIN_LABEL_PX = 2.5;
 
 /**
- * On phone-sized boards, shrinks any name that still doesn't fit its space
- * so it stays on one line. Reruns when the board changes size.
+ * Shrinks each space's name and price, one line each, until it fits its
+ * space. Reruns when the board changes size (including turning the device)
+ * and once the web fonts have loaded.
  */
-function useFitNames(phone: boolean, ref: RefObject<HTMLDivElement | null>, key: string) {
+function useFitLabels(ref: RefObject<HTMLDivElement | null>, key: string) {
   useLayoutEffect(() => {
     const board = ref.current;
     if (!board) return;
     const fit = () => {
-      for (const el of board.querySelectorAll<HTMLElement>('.tile-name')) {
-        el.style.fontSize = '';
-        if (!phone) continue;
-        // The name is capped at its space's width, so scrollWidth is the text and clientWidth the room.
+      const labels = [...board.querySelectorAll<HTMLElement>('.tile-name, .tile-price')];
+      for (const el of labels) el.style.fontSize = '';
+      for (const el of labels) {
+        // Each label is capped at its space's width, so scrollWidth is the text and clientWidth the room.
         const room = el.clientWidth;
-        const need = el.scrollWidth;
-        if (need > room && room > 0) {
-          const size = parseFloat(getComputedStyle(el).fontSize);
-          el.style.fontSize = `${Math.max(MIN_NAME_PX, Math.floor(((size * room) / need) * 10) / 10)}px`;
+        if (room <= 0 || el.scrollWidth <= room) continue;
+        let size = parseFloat(getComputedStyle(el).fontSize);
+        // Scale down in one step, a little under, then nudge until nothing spills over.
+        size = Math.max(MIN_LABEL_PX, Math.floor(((size * room) / el.scrollWidth) * 0.97 * 10) / 10);
+        el.style.fontSize = `${size}px`;
+        while (el.scrollWidth > el.clientWidth && size > MIN_LABEL_PX) {
+          size = Math.max(MIN_LABEL_PX, size - 0.25);
+          el.style.fontSize = `${size}px`;
         }
       }
     };
     fit();
     // Widths change once the web fonts arrive.
     void document.fonts?.ready.then(fit);
+    document.fonts?.addEventListener?.('loadingdone', fit);
     const ro = new ResizeObserver(fit);
     ro.observe(board);
-    return () => ro.disconnect();
-  }, [phone, ref, key]);
+    return () => {
+      ro.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', fit);
+    };
+  }, [ref, key]);
 }
 
 /**
@@ -70,21 +78,11 @@ export function Board({ game, positions, onTile, center, highlight, landed }: { 
   const board = boardOf(game);
   const n = board.side;
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(el.clientWidth);
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const phone = width > 0 && width < PHONE_WIDTH[board.id];
-  useFitNames(phone, ref, board.id);
+  useFitLabels(ref, board.id);
   const tracks = `${CORNER}fr repeat(${n - 1}, 1fr) ${CORNER}fr`;
 
   return (
-    <div ref={ref} className={`board board-${board.id} ${phone ? 'board-phone' : ''}`} role="grid" aria-label={TEXT.aria.board} style={{ gridTemplateColumns: tracks, gridTemplateRows: tracks, ['--cell' as string]: `calc(100cqw / ${CORNER * 2 + n - 1})` }}>
+    <div ref={ref} className={`board board-${board.id}`} role="grid" aria-label={TEXT.aria.board} style={{ gridTemplateColumns: tracks, gridTemplateRows: tracks, ['--cell' as string]: `calc(100cqw / ${CORNER * 2 + n - 1})` }}>
       {board.spaces.map((d, i) => {
         const { row, col, side } = placeOf(i, n);
         const o = own(game, i);
@@ -117,7 +115,7 @@ export function Board({ game, positions, onTile, center, highlight, landed }: { 
             )}
             <span className="tile-body">
               {'icon' in d && <Icon name={d.icon} className="tile-icon" />}
-              <span className="tile-name">{phone ? (SHORT_NAMES[d.name.replace(/\u00ad/g, '')] ?? d.name) : d.name}</span>
+              <span className="tile-name">{d.name.replace(/\u00ad/g, '')}</span>
               {'price' in d && !owner && <span className="tile-price">{money(d.price)}</span>}
               {d.kind === 'tax' && <span className="tile-price">{money(d.amount)}</span>}
               {d.kind === 'pot' && game.pot > 0 && <span className="tile-price pot-amt">{money(game.pot)}</span>}

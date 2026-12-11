@@ -666,15 +666,18 @@ textarea {
   padding: 0.3cqw;
   text-align: center;
 }
-.tile-name {
+.tile-name,
+.tile-price {
+  /* One line each; Board.tsx shrinks any label that doesn't fit its space. */
   display: block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+.tile-name {
   font-weight: 700;
   font-size: max(5.5px, 1.3cqw);
   line-height: 1.05;
-  -webkit-hyphens: auto;
-  hyphens: auto;
-  overflow-wrap: break-word;
-  max-width: 100%;
 }
 @container (max-width: 559px) {
   .tile-body {
@@ -753,15 +756,6 @@ textarea {
     width: 2.8cqw;
     height: 2.8cqw;
   }
-}
-.board-phone .tile-name {
-  /* Phone boards use short names on one line; Board.tsx shrinks any that still don't fit. */
-  white-space: nowrap;
-  -webkit-hyphens: none;
-  hyphens: none;
-  overflow-wrap: normal;
-  max-width: 100%;
-  overflow: hidden;
 }
 /* The giant board's corners are smaller, so its corner pictures and names shrink at every size. */
 .board-giant .tile:is(.kind-start, .kind-tub, .kind-pot, .kind-gotoTub) .tile-icon {
