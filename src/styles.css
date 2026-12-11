@@ -700,26 +700,6 @@ textarea {
   -webkit-hyphens: none;
   hyphens: none;
 }
-@container (max-width: 559px) {
-  .tile-body {
-    gap: 0.15cqw;
-    padding: 0.2cqw 0.15cqw;
-  }
-  .tile-icon {
-    width: 2.6cqw;
-    height: 2.6cqw;
-  }
-  .tile-price {
-    font-size: max(5.5px, 1.3cqw);
-  }
-  /* Side spaces are short, so their names need the room more than the icon. */
-  .tile-left.kind-nap .tile-icon,
-  .tile-left.kind-toy .tile-icon,
-  .tile-right.kind-nap .tile-icon,
-  .tile-right.kind-tax .tile-icon {
-    display: none;
-  }
-}
 .tile-price {
   font-weight: 800;
   font-size: 1.5cqw;
@@ -732,6 +712,25 @@ textarea {
 .tile-icon {
   width: 3.4cqw;
   height: 3.4cqw;
+}
+/* Phone-sized boards. After the defaults above, so these win. */
+@container (max-width: 559px) {
+  .tile-body {
+    gap: 0.15cqw;
+    padding: 0.2cqw 0.15cqw;
+  }
+  .tile-icon {
+    width: 2.6cqw;
+    height: 2.6cqw;
+  }
+  .tile-price {
+    font-size: max(5.5px, 1.3cqw);
+  }
+  /* Side spaces are short, so a name and a price need the room more than the picture. */
+  .tile-left:is(.kind-nap, .kind-toy, .kind-tax) .tile-icon,
+  .tile-right:is(.kind-nap, .kind-toy, .kind-tax) .tile-icon {
+    display: none;
+  }
 }
 .kind-start .tile-icon,
 .kind-tub .tile-icon,

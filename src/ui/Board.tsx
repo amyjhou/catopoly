@@ -75,7 +75,7 @@ function fitSpace(body: HTMLElement) {
   const need = () => kids.reduce((sum, k) => sum + k.getBoundingClientRect().height, 0) + gap * Math.max(0, kids.length - 1);
   for (let tries = 0; tries < 30; tries++) {
     const tall = need();
-    if (tall <= h + 0.5) break;
+    if (tall <= h - 0.5) break;
     const k = Math.min(0.97, h / tall);
     let shrank = false;
     for (const el of labels) {
