@@ -6,44 +6,128 @@ import { Icon } from './common';
 
 const CORNER = 1.6;
 
-/** Smallest size a label shrinks to (px). Low, so even long names fit on one line. */
+/** Smallest size a label shrinks to (px). */
 const MIN_LABEL_PX = 2.5;
+/** Below this size (px), a name with more than one word goes on two lines instead. */
+const READABLE_PX = 4.5;
+
+const px = (el: Element) => parseFloat(getComputedStyle(el).fontSize);
+
+/** The room inside a space's body that is actually visible, after the color bar and bed badge. */
+function roomOf(body: HTMLElement) {
+  const tile = body.parentElement ?? body;
+  const b = body.getBoundingClientRect();
+  const t = tile.getBoundingClientRect();
+  const cs = getComputedStyle(body);
+  return {
+    w: Math.min(b.right, t.right) - Math.max(b.left, t.left) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+    h: Math.min(b.bottom, t.bottom) - Math.max(b.top, t.top) - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+    gap: parseFloat(cs.rowGap) || 0,
+  };
+}
+
+/** Shrinks a label from `base` until its text is no wider than `room`. Returns the size used. */
+function shrinkToWidth(el: HTMLElement, room: number, base: number): number {
+  let size = base;
+  el.style.fontSize = `${size}px`;
+  if (el.scrollWidth <= room + 0.5) return size;
+  size = Math.max(MIN_LABEL_PX, Math.floor(((base * room) / el.scrollWidth) * 0.97 * 10) / 10);
+  el.style.fontSize = `${size}px`;
+  while (el.scrollWidth > room + 0.5 && size > MIN_LABEL_PX) {
+    size = Math.max(MIN_LABEL_PX, size - 0.25);
+    el.style.fontSize = `${size}px`;
+  }
+  return size;
+}
 
 /**
- * Shrinks each space's name and price, one line each, until it fits its
- * space. Reruns when the board changes size (including turning the device)
- * and once the web fonts have loaded.
+ * Fits one space's picture, name and price inside the room it really has.
+ * Names stay on one line; a long name with several words that would get
+ * too small goes on two lines, broken between words. Then everything
+ * shrinks together if it is too tall.
+ */
+function fitSpace(body: HTMLElement) {
+  const labels = [...body.querySelectorAll<HTMLElement>('.tile-name, .tile-price')];
+  const icon = body.querySelector<HTMLElement>('.tile-icon');
+  for (const el of labels) {
+    el.style.fontSize = el.style.maxWidth = '';
+    el.classList.remove('wrap');
+  }
+  if (icon) icon.style.width = icon.style.height = '';
+  const { w, h, gap } = roomOf(body);
+  if (w <= 0 || h <= 0) return;
+
+  for (const el of labels) {
+    el.style.maxWidth = `${w}px`;
+    const base = px(el);
+    const one = shrinkToWidth(el, w, base);
+    if (el.classList.contains('tile-name') && one < READABLE_PX && el.textContent?.trim().includes(' ')) {
+      el.classList.add('wrap');
+      const two = shrinkToWidth(el, w, base);
+      if (two <= one) {
+        el.classList.remove('wrap');
+        shrinkToWidth(el, w, base);
+      }
+    }
+  }
+
+  const kids = [...body.children] as HTMLElement[];
+  const need = () => kids.reduce((sum, k) => sum + k.getBoundingClientRect().height, 0) + gap * Math.max(0, kids.length - 1);
+  for (let tries = 0; tries < 30; tries++) {
+    const tall = need();
+    if (tall <= h + 0.5) break;
+    const k = Math.min(0.97, h / tall);
+    let shrank = false;
+    for (const el of labels) {
+      const size = Math.max(MIN_LABEL_PX, px(el) * k);
+      if (size < px(el)) shrank = true;
+      el.style.fontSize = `${size}px`;
+    }
+    if (icon) {
+      const side = icon.getBoundingClientRect().height * k;
+      if (side > 4) {
+        icon.style.width = icon.style.height = `${side}px`;
+        shrank = true;
+      }
+    }
+    if (!shrank) break;
+  }
+}
+
+/**
+ * Keeps every space's labels fitted: when the board or any space changes
+ * size (turning the phone, a bed badge appearing), when a label's text
+ * changes (the Catnip Patch amount), and once the web fonts have loaded.
  */
 function useFitLabels(ref: RefObject<HTMLDivElement | null>, key: string) {
   useLayoutEffect(() => {
     const board = ref.current;
     if (!board) return;
-    const fit = () => {
-      const labels = [...board.querySelectorAll<HTMLElement>('.tile-name, .tile-price')];
-      for (const el of labels) el.style.fontSize = '';
-      for (const el of labels) {
-        // Each label is capped at its space's width, so scrollWidth is the text and clientWidth the room.
-        const room = el.clientWidth;
-        if (room <= 0 || el.scrollWidth <= room) continue;
-        let size = parseFloat(getComputedStyle(el).fontSize);
-        // Scale down in one step, a little under, then nudge until nothing spills over.
-        size = Math.max(MIN_LABEL_PX, Math.floor(((size * room) / el.scrollWidth) * 0.97 * 10) / 10);
-        el.style.fontSize = `${size}px`;
-        while (el.scrollWidth > el.clientWidth && size > MIN_LABEL_PX) {
-          size = Math.max(MIN_LABEL_PX, size - 0.25);
-          el.style.fontSize = `${size}px`;
-        }
-      }
-    };
-    fit();
-    // Widths change once the web fonts arrive.
-    void document.fonts?.ready.then(fit);
-    document.fonts?.addEventListener?.('loadingdone', fit);
-    const ro = new ResizeObserver(fit);
+    const bodies = () => [...board.querySelectorAll<HTMLElement>('.tile-body')];
+    const fitAll = () => bodies().forEach(fitSpace);
+    fitAll();
+    void document.fonts?.ready.then(fitAll);
+    document.fonts?.addEventListener?.('loadingdone', fitAll);
+    const ro = new ResizeObserver((entries) => {
+      if (entries.some((e) => e.target === board)) return fitAll();
+      for (const e of entries) fitSpace(e.target as HTMLElement);
+    });
     ro.observe(board);
+    bodies().forEach((b) => ro.observe(b));
+    const mo = new MutationObserver((records) => {
+      const changed = new Set<HTMLElement>();
+      for (const r of records) {
+        const node = r.target instanceof Element ? r.target : r.target.parentElement;
+        const body = node?.closest<HTMLElement>('.tile-body');
+        if (body) changed.add(body);
+      }
+      changed.forEach(fitSpace);
+    });
+    mo.observe(board, { childList: true, characterData: true, subtree: true });
     return () => {
       ro.disconnect();
-      document.fonts?.removeEventListener?.('loadingdone', fit);
+      mo.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', fitAll);
     };
   }, [ref, key]);
 }
