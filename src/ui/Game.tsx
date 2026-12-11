@@ -5,7 +5,7 @@ import type { GameState, Player } from '../engine/types';
 import { play } from '../audio/audio';
 import { session, type Snapshot } from '../net/session';
 import { Board } from './Board';
-import { Button, Die, Icon, Sheet, useSession } from './common';
+import { Button, Die, Icon, Sheet, reducedMotion, useSession } from './common';
 import { Deed } from './Deed';
 import { SoundPanel } from './Home';
 import { AuctionSheet, IncomingTrade, TradeBuilder } from './Trade';
@@ -263,7 +263,7 @@ function Players({ g, snap }: { g: GameState; snap: Snapshot }) {
               </div>
             </div>
             <div className="player-cash">
-              <strong>{money(p.cash)}</strong>
+              <Cash value={p.cash} />
               <span className="muted small">{propsOf(g, p.id).length} <Icon name="cat" size={12} /></span>
             </div>
             {emote && (
@@ -275,6 +275,50 @@ function Players({ g, snap }: { g: GameState; snap: Snapshot }) {
         );
       })}
     </ul>
+  );
+}
+
+/** A player's cash that counts to each new amount, with a +$ or -$ that floats up. */
+function Cash({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const [floats, setFloats] = useState<{ id: number; delta: number }[]>([]);
+  const prev = useRef(value);
+  const shownRef = useRef(value);
+  const nextId = useRef(0);
+  useEffect(() => {
+    const from = prev.current;
+    if (value === from) return;
+    prev.current = value;
+    const id = ++nextId.current;
+    setFloats((f) => [...f.slice(-2), { id, delta: value - from }]);
+    if (reducedMotion()) {
+      shownRef.current = value;
+      setShown(value);
+      return;
+    }
+    const start = performance.now();
+    const startVal = shownRef.current;
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / UI.cashCountMs);
+      const v = Math.round(startVal + (value - startVal) * (1 - (1 - k) ** 3));
+      shownRef.current = v;
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return (
+    <>
+      <strong className="cash-num">{money(shown)}</strong>
+      {floats.map((f) => (
+        <span key={f.id} className={`cash-float ${f.delta > 0 ? 'up' : 'down'}`} aria-hidden="true" onAnimationEnd={() => setFloats((fs) => fs.filter((x) => x.id !== f.id))}>
+          {f.delta > 0 ? '+' : '−'}
+          {money(Math.abs(f.delta))}
+        </span>
+      ))}
+    </>
   );
 }
 

@@ -1104,11 +1104,48 @@ textarea {
   align-items: center;
 }
 .player-cash {
+  position: relative;
   text-align: right;
   display: flex;
   flex-direction: column;
   font-family: var(--head);
   font-size: 1.1rem;
+}
+.cash-num {
+  font-variant-numeric: tabular-nums;
+}
+.cash-float {
+  position: absolute;
+  right: 0;
+  top: -0.3rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: cashFloat 1.4s ease-out forwards;
+}
+.cash-float.up {
+  color: #3d8a5a;
+}
+.cash-float.down {
+  color: var(--danger);
+}
+@keyframes cashFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(-8px);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
 }
 .emote-bubble {
   position: absolute;
