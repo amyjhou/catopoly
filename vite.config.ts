@@ -9,6 +9,8 @@ const base = process.env.BASE_PATH ?? '/catopoly/';
 
 export default defineConfig({
   base,
+  // Shown in the game menu, so players can tell which version they have.
+  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') },
   plugins: [
     react(),
     VitePWA({

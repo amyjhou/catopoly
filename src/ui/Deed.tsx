@@ -53,6 +53,8 @@ export function Deed({ game, space, viewer, compact }: { game: GameState; space:
               <span>{TEXT.deed.price}</span>
               <strong>{money(d.price)}</strong>
             </div>
+            {/* Near the top, so the buttons show without scrolling on small phones. */}
+            {viewer && owner?.id === viewer && !compact && <OwnerActions game={game} space={space} viewer={viewer} />}
           </>
         )}
         {d.kind === 'cat' && !compact && game.settings.softPaws && (
@@ -128,7 +130,6 @@ export function Deed({ game, space, viewer, compact }: { game: GameState; space:
             <Icon name="light_bulb" size={18} /> <span>{d.fact}</span>
           </div>
         )}
-        {viewer && owner?.id === viewer && !compact && <OwnerActions game={game} space={space} viewer={viewer} />}
       </div>
     </div>
   );

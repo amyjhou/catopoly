@@ -81,6 +81,7 @@ export function Game() {
             <Button kind="danger" onClick={() => confirm(TEXT.game.leaveConfirm) && session.leave()}>
               {TEXT.game.leave}
             </Button>
+            <p className="muted small">{TEXT.game.version(typeof __BUILD__ === 'string' ? __BUILD__ : 'dev')}</p>
           </div>
         </Sheet>
       )}

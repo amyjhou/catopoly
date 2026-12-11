@@ -733,6 +733,7 @@ export const TEXT = {
     log: 'Story so far',
     menu: 'Menu',
     leave: 'Leave game',
+    version: (when: string) => `Version from ${when}`,
     leaveConfirm: 'Leave this game? You can resume it from the home screen.',
     round: (n: number, limit: number) => (limit ? `Round ${n} of ${limit}` : `Round ${n}`),
     debt: (amount: number) => `You owe ${$(amount)}. Sell beds or mortgage cats to raise cash.`,
