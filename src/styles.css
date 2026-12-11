@@ -1885,7 +1885,6 @@ textarea {
   inset: 0;
   z-index: 35;
   overflow: hidden;
-  perspective: 900px;
   cursor: pointer;
   --tc: #e48f2a;
   -webkit-tap-highlight-color: transparent;
@@ -1938,7 +1937,6 @@ textarea {
 .cs-stage {
   position: absolute;
   inset: 0;
-  transform-style: preserve-3d;
   animation: csShake var(--scene-ms) linear both;
 }
 @keyframes csShake {
@@ -1971,8 +1969,7 @@ textarea {
   justify-content: center;
   gap: clamp(10px, 3vmin, 36px);
   padding: 0 6vw;
-  transform-style: preserve-3d;
-  animation: csBand var(--scene-ms) cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  animation: csBand var(--scene-ms) cubic-bezier(0.2, 0.9, 0.3, 1) both, csInvert var(--scene-ms) step-end both;
 }
 .cs-band::before {
   content: '';
@@ -1990,19 +1987,21 @@ textarea {
 }
 @keyframes csBand {
   0% {
-    transform: translateX(-120%) rotateY(55deg);
+    transform: perspective(900px) translateX(-120%) rotateY(55deg);
+    opacity: 1;
   }
   13% {
-    transform: translateX(3%) rotateY(-4deg);
+    transform: perspective(900px) translateX(3%) rotateY(-4deg);
   }
   18% {
-    transform: none;
+    transform: perspective(900px) translateX(0) rotateY(0) scale(1);
   }
   86% {
-    transform: scale(1.05);
+    transform: perspective(900px) translateX(0) rotateY(0) scale(1.05);
+    opacity: 1;
   }
   100% {
-    transform: translateX(120%) rotateY(-40deg) scale(1.05);
+    transform: perspective(900px) translateX(120%) rotateY(-40deg) scale(1.05);
     opacity: 0;
   }
 }
@@ -2012,7 +2011,6 @@ textarea {
   width: clamp(96px, 28vmin, 230px);
   aspect-ratio: 1;
   filter: drop-shadow(0 10px 0 rgba(0, 0, 0, 0.3)) drop-shadow(0 0 22px rgba(255, 255, 255, 0.6));
-  transform-style: preserve-3d;
   animation: csHero var(--scene-ms) cubic-bezier(0.15, 0.8, 0.3, 1) both;
 }
 .cs-hero .icon {
@@ -2021,23 +2019,24 @@ textarea {
 }
 @keyframes csHero {
   0% {
-    transform: translateZ(-1400px) rotateY(900deg) rotateZ(-30deg);
+    transform: perspective(600px) scale(0.05) rotateY(900deg) rotateZ(-30deg);
     opacity: 0;
   }
   5% {
     opacity: 1;
   }
   16% {
-    transform: translateZ(120px) rotateY(0) rotateZ(6deg) scale(1.15);
+    transform: perspective(600px) scale(1.22) rotateY(0) rotateZ(6deg);
   }
   22% {
-    transform: translateZ(0) rotateZ(-3deg) scale(1);
+    transform: perspective(600px) scale(1) rotateY(0) rotateZ(-3deg);
   }
   86% {
-    transform: translateZ(40px) rotateZ(3deg) scale(1.06);
+    transform: perspective(600px) scale(1.07) rotateY(0) rotateZ(3deg);
+    opacity: 1;
   }
   100% {
-    transform: translateZ(300px) rotateY(-80deg) scale(1.2);
+    transform: perspective(600px) scale(1.4) rotateY(-80deg) rotateZ(3deg);
     opacity: 0;
   }
 }
@@ -2130,9 +2129,28 @@ textarea {
 /* The impact frame: for a blink the whole picture inverts to stark light and shadow. */
 .cs-impact {
   inset: 0;
-  background: white;
-  mix-blend-mode: difference;
+  background:
+    repeating-conic-gradient(from 3deg, white 0deg 2.5deg, transparent 2.5deg 9deg),
+    #0b0705;
   animation: csImpact var(--scene-ms) step-end both;
+}
+@keyframes csInvert {
+  0% {
+    filter: none;
+  }
+  17.3% {
+    filter: invert(1) grayscale(1) contrast(2.5);
+  }
+  20% {
+    filter: none;
+  }
+  21.5% {
+    filter: invert(1) grayscale(1) contrast(2.5);
+  }
+  23%,
+  100% {
+    filter: none;
+  }
 }
 @keyframes csImpact {
   0% {

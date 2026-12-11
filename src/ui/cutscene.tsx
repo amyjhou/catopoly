@@ -65,6 +65,7 @@ export function Cutscene({ scene, onSkip }: { scene: Scene | null; onSkip: () =>
     <div key={scene.id} className={`cutscene cs-${scene.tone}`} style={style} onClick={onSkip} aria-live="polite">
       <div className="cs-dim" />
       <div className="cs-lines" />
+      <div className="cs-impact" />
       <div className="cs-stage">
         <div className="cs-band">
           <div className="cs-hero">
@@ -79,7 +80,6 @@ export function Cutscene({ scene, onSkip }: { scene: Scene | null; onSkip: () =>
         </div>
       </div>
       <div className="cs-flash" />
-      <div className="cs-impact" />
     </div>
   );
 }
