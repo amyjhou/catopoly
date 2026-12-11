@@ -69,6 +69,7 @@ export function Game() {
           </Button>
           {snap.role !== 'local' && <Emotes />}
         </div>
+        {!viewer ? <p className="why">{TEXT.game.watching}</p> : g.phase === 'auction' ? <p className="why">{TEXT.game.tradeAfterAuction}</p> : g.trade ? <p className="why">{TEXT.game.tradeOneAtATime}</p> : null}
         <Log g={g} revealed={anim.revealed} />
       </aside>
 
@@ -143,6 +144,7 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
             {TEXT.game.bankrupt}
           </Button>
         </div>
+        {p.cash < g.debt.amount && <p className="why">{TEXT.game.needMore(g.debt.amount - p.cash)}</p>}
       </>
     );
   } else if (myTurn && g.phase === 'roll') {
@@ -159,6 +161,7 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
                 {TEXT.game.useCard}
               </Button>
             )}
+            {cur.cash < RULES.tubFee && <p className="why full">{TEXT.game.needMore(RULES.tubFee - cur.cash)}</p>}
           </>
         ) : (
           <Button className="big" onClick={() => act({ type: 'roll' })}>
@@ -180,6 +183,7 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
             {g.settings.declineMode === 'skip' ? TEXT.game.skip : TEXT.game.auction}
           </Button>
         </div>
+        {cur.cash < price && <p className="why">{TEXT.game.needMore(price - cur.cash)}</p>}
       </div>
     );
   } else if (myTurn && g.phase === 'end') {

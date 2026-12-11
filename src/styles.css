@@ -143,6 +143,16 @@ button:disabled {
   color: var(--danger);
   border-color: #f0b6ae;
 }
+/* A short line under a greyed-out button saying why it can't be pressed. */
+.why {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+  text-align: center;
+}
+.row .why.full {
+  flex-basis: 100%;
+}
 .btn:disabled {
   opacity: 0.45;
   box-shadow: none;
@@ -1601,4 +1611,7 @@ textarea {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+.owner-actions .why {
+  text-align: left;
 }

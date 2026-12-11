@@ -7,6 +7,7 @@ import {
   canSell,
   canUnmortgage,
   getPlayer,
+  ownsGroup,
   isOwnable,
   mortgageValue,
   own,
@@ -185,7 +186,36 @@ function OwnerActions({ game, space, viewer }: { game: GameState; space: number;
           {TEXT.deed.mortgage(mortgageValue(game, space))}
         </Button>
       )}
-      {d.kind === 'cat' && !canBuild(game, viewer, space) && o.houses < 5 && <p className="muted small">{TEXT.deed.whyCantBuild}</p>}
+      {whyNot(game, viewer, space).map((why) => (
+        <p key={why} className="why">
+          {why}
+        </p>
+      ))}
     </div>
   );
+}
+
+const plainName = (game: GameState, i: number) => spaceAt(game, i).name.replace(/\u00ad/g, '');
+
+/** Why each greyed-out button on a cat's card can't be pressed right now. */
+function whyNot(game: GameState, viewer: string, space: number): string[] {
+  const d = spaceAt(game, space);
+  const o = own(game, space);
+  const cash = getPlayer(game, viewer)?.cash ?? 0;
+  const out: string[] = [];
+  if (d.kind === 'cat') {
+    const group = groupSpaces(game, d.group);
+    const beds = group.map((i) => own(game, i).houses);
+    if (o.houses < 5 && !canBuild(game, viewer, space)) {
+      const min = Math.min(...beds);
+      if (!ownsGroup(game, viewer, d.group)) out.push(TEXT.deed.whyFullSet);
+      else if (group.some((i) => own(game, i).mortgaged)) out.push(TEXT.deed.whyMortgaged);
+      else if (o.houses > min) out.push(TEXT.deed.whyEven(plainName(game, group[beds.indexOf(min)])));
+      else if (cash < buildCost(game, space)) out.push(TEXT.deed.whyBedCash(buildCost(game, space) - cash));
+    }
+    if (o.houses > 0 && !canSell(game, viewer, space)) out.push(TEXT.deed.whySellEven(plainName(game, group[beds.indexOf(Math.max(...beds))])));
+  }
+  if (o.mortgaged && !canUnmortgage(game, viewer, space)) out.push(TEXT.deed.whyUnmortgageCash(unmortgageCost(game, space) - cash));
+  if (!o.mortgaged && !canMortgage(game, viewer, space)) out.push(TEXT.deed.whyMortgageBeds);
+  return out;
 }
