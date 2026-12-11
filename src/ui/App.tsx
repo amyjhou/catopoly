@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { APP, TEXT } from '../config';
+import { APP, TEXT, UI } from '../config';
 import { unlockAudio } from '../audio/audio';
 import { session } from '../net/session';
 import { Button, useSession } from './common';
@@ -11,7 +11,7 @@ import { Game } from './Game';
 
 export function App() {
   const snap = useSession();
-  const { needRefresh, updateServiceWorker } = useRegisterSW();
+  const { needRefresh, updateServiceWorker } = useRegisterSW({ onRegisteredSW: watchForUpdates });
   const [refresh, setRefresh] = needRefresh;
 
   // Invite links: ?room=CODE opens the join screen.
@@ -54,6 +54,32 @@ export function App() {
       )}
     </>
   );
+}
+
+/**
+ * Looks for a new version every minute while the app is open, and straight
+ * away when it comes back to the front (opening the Home Screen app again).
+ * A new version shows the update bar. This only asks the website, not GitHub
+ * Actions, so once a minute is light.
+ */
+function watchForUpdates(swUrl: string, reg: ServiceWorkerRegistration | undefined) {
+  if (!reg) return;
+  let last = 0;
+  const check = async () => {
+    if (document.visibilityState !== 'visible' || !navigator.onLine || reg.installing) return;
+    if (Date.now() - last < UI.updateCheckMs / 2) return;
+    last = Date.now();
+    try {
+      // Skip the check if the site can't be reached, so offline play stays quiet.
+      const res = await fetch(swUrl, { cache: 'no-store', headers: { 'cache-control': 'no-cache' } });
+      if (res.ok) await reg.update();
+    } catch {
+      // Offline or the site is down; try again next time.
+    }
+  };
+  setInterval(check, UI.updateCheckMs);
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('focus', check);
 }
 
 function ErrorToast({ text }: { text: string }) {

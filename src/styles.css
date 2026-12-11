@@ -745,6 +745,14 @@ textarea {
     height: 2.8cqw;
   }
 }
+.board-phone .tile-name {
+  /* Phone boards use short names on one line; Board.tsx shrinks any that still don't fit. */
+  white-space: nowrap;
+  -webkit-hyphens: none;
+  hyphens: none;
+  overflow-wrap: normal;
+  max-width: none;
+}
 /* The giant board's corners are smaller, so its corner pictures and names shrink at every size. */
 .board-giant .tile:is(.kind-start, .kind-tub, .kind-pot, .kind-gotoTub) .tile-icon {
   width: 4.4cqw;
@@ -1182,6 +1190,7 @@ textarea {
   justify-content: center;
   z-index: 20;
   animation: fade 0.15s ease-out;
+  overscroll-behavior: contain;
 }
 @keyframes fade {
   from {

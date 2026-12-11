@@ -359,6 +359,42 @@ export const GIANT_DECKS: Record<DeckId, DeckDef> = {
 // Board variants
 // ---------------------------------------------------------------------------
 
+/**
+ * Shorter names for the board itself on phone-sized screens, so every space
+ * fits on one line. Cards and the log always use the full name.
+ */
+export const SHORT_NAMES: Record<string, string> = {
+  'Sunny Windowsill': 'Window',
+  'British Shorthair': 'British',
+  'Norwegian Forest': 'Norway',
+  'Purrthday Party': 'Party!',
+  Tortoiseshell: 'Tortie',
+  'Laundry Basket': 'Laundry',
+  'Cat Tree Tower': 'Cat Tree',
+  'Cardboard Box': 'Box',
+  'Scottish Fold': 'Fold',
+  'Dog Next Door': 'Dog',
+  'Russian Blue': 'Russian',
+  'Feather Wand': 'Feather',
+  'Alley Tabby': 'Tabby',
+  'Dinner Time': 'Dinner',
+  'Turkish Van': 'Turkish',
+  'Cozy Teacup': 'Teacup',
+  'Lucky Paws': 'Lucky!',
+  Abyssinian: 'Aby',
+  'Maine Coon': 'Maine',
+  'Flower Bed': 'Flowers',
+  'Vet Visit': 'Vet',
+  'Laser Dot': 'Laser',
+  Tonkinese: 'Tonk',
+  Himalayan: 'Himmie',
+  Chartreux: 'Chartr.',
+  Singapura: 'Singa',
+  'Treat Jar': 'Treats',
+  'Yarn Ball': 'Yarn',
+  'Toy Mouse': 'Mouse',
+};
+
 export type BoardId = 'classic' | 'giant';
 
 export interface VariantDef {
@@ -573,6 +609,8 @@ export const AUDIO = {
 // ---------------------------------------------------------------------------
 
 export const UI = {
+  /** How often an open app looks for a new version of the site. */
+  updateCheckMs: 60_000,
   toastMs: 3200,
   /** How long the dice tumble before they land (ms). */
   diceRollMs: 700,

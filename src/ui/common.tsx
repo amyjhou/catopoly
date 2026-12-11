@@ -79,7 +79,37 @@ export function Die({ value, rolling }: { value: number; rolling: boolean }) {
   );
 }
 
+/**
+ * While any sheet is open, pin the page behind it in place, so a swipe on the
+ * sheet scrolls the sheet and not the board underneath (iPhones otherwise
+ * pass the swipe through). The page goes back to where it was on close.
+ */
+let openSheets = 0;
+let savedScroll = 0;
+function lockPage() {
+  if (openSheets++ > 0) return;
+  savedScroll = window.scrollY;
+  const b = document.body.style;
+  b.position = 'fixed';
+  b.top = `-${savedScroll}px`;
+  b.left = '0';
+  b.right = '0';
+  b.overflow = 'hidden';
+  document.documentElement.style.overflow = 'hidden';
+}
+function unlockPage() {
+  if (--openSheets > 0) return;
+  const b = document.body.style;
+  b.position = b.top = b.left = b.right = b.overflow = '';
+  document.documentElement.style.overflow = '';
+  window.scrollTo(0, savedScroll);
+}
+
 export function Sheet({ children, onClose, title, wide }: { children: ReactNode; onClose?: () => void; title?: ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    lockPage();
+    return unlockPage;
+  }, []);
   useEffect(() => {
     if (!onClose) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
