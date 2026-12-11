@@ -47,12 +47,15 @@ export function Game() {
   const { card, dismiss: dismissCard } = useCardReveal(g, anim.revealed);
   // Money, bath bubbles and the Catnip Patch as of where the animation has got to.
   const shown: GameState = { ...g, players: anim.view.players, pot: anim.view.pot };
+  // Once the token has landed, outline the space it landed on in the player's color.
+  const mover = g.players[g.turn];
+  const landed = anim.settled && g.phase !== 'roll' && g.phase !== 'gameover' && !mover.bankrupt ? mover.pos : null;
 
   return (
     <div className="game">
       <TopBar g={g} snap={snap} onMenu={() => setSheet('menu')} onSound={() => setSheet('sound')} />
       <div className="board-wrap">
-        <Board game={shown} positions={anim.positions} onTile={setTile} highlight={tile} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
+        <Board game={shown} positions={anim.positions} onTile={setTile} highlight={tile} landed={landed} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
         {card && <CardReveal g={g} deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} onClose={dismissCard} />}
       </div>
       <aside className="side">

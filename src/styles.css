@@ -603,6 +603,15 @@ textarea {
 .tile.highlight {
   background: #ffe6c2;
 }
+.tile.landed {
+  box-shadow: inset 0 0 0 0.5cqw var(--lc);
+  animation: landPulse 1.6s ease-in-out infinite;
+}
+@keyframes landPulse {
+  50% {
+    box-shadow: inset 0 0 0 0.25cqw var(--lc);
+  }
+}
 .tile-bottom {
   flex-direction: column;
 }
@@ -1078,9 +1087,13 @@ textarea {
   border-left: 6px solid var(--pc);
   box-shadow: var(--shadow);
 }
+.player {
+  transition: background 0.25s, box-shadow 0.25s, transform 0.25s;
+}
 .player.current {
   background: #fff3e2;
   outline: 2px solid var(--pc);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--pc) 22%, transparent), var(--shadow);
 }
 .player.out {
   opacity: 0.4;

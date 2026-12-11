@@ -64,7 +64,7 @@ function centerOf(i: number, n: number) {
   return { x: ((offset(col) + span(col) / 2) / total) * 100, y: ((offset(row) + span(row) / 2) / total) * 100 };
 }
 
-export function Board({ game, positions, onTile, center, highlight }: { game: GameState; positions: Record<string, number>; onTile: (i: number) => void; center: ReactNode; highlight?: number | null }) {
+export function Board({ game, positions, onTile, center, highlight, landed }: { game: GameState; positions: Record<string, number>; onTile: (i: number) => void; center: ReactNode; highlight?: number | null; landed?: number | null }) {
   const active = game.players.filter((p) => !p.bankrupt);
   const current = game.players[game.turn];
   const board = boardOf(game);
@@ -93,8 +93,8 @@ export function Board({ game, positions, onTile, center, highlight }: { game: Ga
         return (
           <button
             key={i}
-            className={`tile tile-${side} kind-${d.kind} ${o.mortgaged ? 'mortgaged' : ''} ${highlight === i ? 'highlight' : ''}`}
-            style={{ gridRow: row + 1, gridColumn: col + 1, ['--owner' as string]: owner?.color ?? 'transparent' }}
+            className={`tile tile-${side} kind-${d.kind} ${o.mortgaged ? 'mortgaged' : ''} ${highlight === i ? 'highlight' : ''} ${landed === i ? 'landed' : ''}`}
+            style={{ gridRow: row + 1, gridColumn: col + 1, ['--owner' as string]: owner?.color ?? 'transparent', ['--lc' as string]: current.color }}
             onClick={() => onTile(i)}
             aria-label={d.name}
           >
