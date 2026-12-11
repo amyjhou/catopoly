@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { TEXT } from '../config';
 import { boardOf } from '../engine/game';
 import type { GameState } from '../engine/types';
 import { centerOf } from './Board';
@@ -8,16 +9,22 @@ import { Icon, reducedMotion } from './common';
 type Burst = { id: number; x: number; y: number; icon: string; count: number; spread: number };
 type BurstSpec = Omit<Burst, 'id'>;
 
+/** Big words in the middle of the board. tone picks the color. */
+export type Callout = { id: number; text: string; tone: 'good' | 'bad' | 'gold' | 'water' };
+
 let nextBurst = 0;
 const BURST_MS = 1100;
+const CALLOUT_MS = 1300;
 
 /**
  * Game feel: as each happening is shown on screen, spray pictures from
  * where it happened and give the board a nudge for big moments. Nothing
  * here changes the game; it only reacts to what the animation reveals.
  */
-export function useJuice(g: GameState, revealed: number, wrap: RefObject<HTMLDivElement | null>) {
+export function useJuice(g: GameState, revealed: number, wrap: RefObject<HTMLDivElement | null>, me: string[]) {
   const [bursts, setBursts] = useState<Burst[]>([]);
+  const [callout, setCallout] = useState<Callout | null>(null);
+  const calloutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seen = useRef(revealed);
   useEffect(() => {
     const fresh = g.log.filter((l) => l.id > seen.current && l.id <= revealed);
@@ -28,22 +35,44 @@ export function useJuice(g: GameState, revealed: number, wrap: RefObject<HTMLDiv
     const posOf = (pid: string) => g.players.find((p) => p.id === pid)?.pos ?? 0;
     const add: BurstSpec[] = [];
     let shake = 0;
+    // The biggest moment in this batch gets the words; later ones win ties.
+    let say: Omit<Callout, 'id'> | null = null;
+    let sayRank = 0;
+    const offer = (rank: number, c: Omit<Callout, 'id'>) => {
+      if (rank >= sayRank) {
+        say = c;
+        sayRank = rank;
+      }
+    };
+    const mine = (pid: string) => me.includes(pid);
     for (const l of fresh) {
       const e = l.event;
       if (!e) continue;
-      if (e.kind === 'buy') add.push({ ...at(e.space), icon: 'red_heart', count: 10, spread: 9 });
+      if (e.kind === 'roll' && e.dice[0] === e.dice[1] && mine(e.player)) offer(1, { text: TEXT.callout.doubles, tone: 'gold' });
+      else if (e.kind === 'buy') {
+        add.push({ ...at(e.space), icon: 'red_heart', count: 10, spread: 9 });
+        if (mine(e.player)) offer(2, { text: TEXT.callout.adopted, tone: 'good' });
+      }
       else if (e.kind === 'build') {
         const castle = g.props[e.space]?.houses === 5;
         add.push({ ...at(e.space), icon: castle ? 'sparkles' : 'house', count: castle ? 16 : 9, spread: castle ? 14 : 8 });
-        if (castle) shake = Math.max(shake, 0.5);
+        if (castle) {
+          shake = Math.max(shake, 0.5);
+          offer(3, { text: TEXT.callout.castle, tone: 'gold' });
+        }
       } else if (e.kind === 'pot' && e.amount > 0) {
         add.push({ ...at(posOf(e.player)), icon: 'herb', count: 14, spread: 14 });
         add.push({ x: 50, y: 50, icon: 'coin', count: 12, spread: 18 });
         shake = Math.max(shake, 0.7);
+        offer(5, { text: TEXT.callout.jackpot(e.amount), tone: 'good' });
       } else if (e.kind === 'tub') {
         add.push({ ...at(posOf(e.player)), icon: 'droplet', count: 10, spread: 9 });
         shake = Math.max(shake, 0.4);
-      } else if (e.kind === 'cash' && e.delta <= -200) shake = Math.max(shake, Math.min(1, 0.3 - e.delta / 1500));
+        if (mine(e.player)) offer(2, { text: TEXT.callout.splash, tone: 'water' });
+      } else if (e.kind === 'cash' && e.delta <= -200) {
+        shake = Math.max(shake, Math.min(1, 0.3 - e.delta / 1500));
+        if (mine(e.player) && e.delta <= -300) offer(4, { text: TEXT.callout.ouch(-e.delta), tone: 'bad' });
+      }
       else if (e.kind === 'trade') add.push({ x: 50, y: 50, icon: 'handshake', count: 8, spread: 12 });
       else if (e.kind === 'gameover') {
         add.push({ x: 50, y: 50, icon: 'party_popper', count: 22, spread: 30 });
@@ -56,8 +85,14 @@ export function useJuice(g: GameState, revealed: number, wrap: RefObject<HTMLDiv
       setTimeout(() => setBursts((bs) => bs.filter((b) => !made.includes(b))), BURST_MS);
     }
     if (shake > 0) shakeBoard(wrap.current, shake);
-  }, [revealed, g, wrap]);
-  return bursts;
+    const words = say as Omit<Callout, 'id'> | null;
+    if (words) {
+      setCallout({ ...words, id: ++nextBurst });
+      if (calloutTimer.current) clearTimeout(calloutTimer.current);
+      calloutTimer.current = setTimeout(() => setCallout(null), CALLOUT_MS);
+    }
+  }, [revealed, g, wrap, me]);
+  return { bursts, callout };
 }
 
 function shakeBoard(el: HTMLElement | null, strength: number) {
@@ -98,6 +133,17 @@ export function Bursts({ bursts }: { bursts: Burst[] }) {
           })}
         </div>
       ))}
+    </div>
+  );
+}
+
+export function CalloutText({ callout }: { callout: Callout | null }) {
+  if (!callout) return null;
+  return (
+    <div className="callout-wrap" aria-hidden="true">
+      <div key={callout.id} className={`callout callout-${callout.tone}`}>
+        {callout.text}
+      </div>
     </div>
   );
 }

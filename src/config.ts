@@ -884,6 +884,16 @@ export const TEXT = {
     yarn: (name: string, steps: number) => `${name} chased the Yarn Ball ${steps} space${steps === 1 ? '' : 's'}!`,
     outCard: (name: string) => `${name} kept a skip card for later.`,
   },
+  /** Big words that pop up in the middle of the board for big moments. */
+  callout: {
+    doubles: 'Doubles!',
+    adopted: 'Adopted!',
+    castle: 'Cat castle!',
+    jackpot: (n: number) => `Jackpot! +${$(n)}`,
+    ouch: (n: number) => `Ouch! −${$(n)}`,
+    splash: 'Splash!',
+    zoomies: (n: number) => `Zoomies! +${$(n)}`,
+  },
   errors: {
     notYourTurn: 'It isn\'t your turn.',
     cantAfford: 'Not enough cash.',

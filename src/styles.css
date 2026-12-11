@@ -572,6 +572,61 @@ textarea {
   height: 100%;
   filter: drop-shadow(0 1px 1px rgba(74, 52, 38, 0.3));
 }
+.callout-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 7;
+}
+.callout {
+  font-family: var(--head);
+  font-weight: 700;
+  font-size: clamp(26px, 8.5cqw, 64px);
+  letter-spacing: 0.01em;
+  color: white;
+  padding: 0.1em 0.5em 0.15em;
+  border-radius: 0.5em;
+  transform: rotate(-4deg);
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
+  box-shadow: 0 6px 0 rgba(74, 52, 38, 0.25), 0 14px 30px rgba(74, 52, 38, 0.3);
+  animation: callout 1.3s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
+  white-space: nowrap;
+}
+.callout-good {
+  background: #4fa46b;
+}
+.callout-bad {
+  background: var(--danger);
+}
+.callout-gold {
+  background: linear-gradient(180deg, #f5b942, #e48f2a);
+}
+.callout-water {
+  background: #4a9fd8;
+}
+@keyframes callout {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-18deg);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.18) rotate(-2deg);
+  }
+  30% {
+    transform: scale(1) rotate(-4deg);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.03) rotate(-3deg) translateY(-2%);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8) rotate(-6deg) translateY(-30%);
+  }
+}
 @keyframes bit {
   0% {
     opacity: 1;

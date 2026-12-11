@@ -10,7 +10,7 @@ import { Deed } from './Deed';
 import { SoundPanel } from './Home';
 import { AuctionSheet, IncomingTrade, TradeBuilder } from './Trade';
 import { useAnimator, type Animation } from './useAnimator';
-import { Bursts, useJuice } from './juice';
+import { Bursts, CalloutText, useJuice } from './juice';
 
 /** The local human who needs to act right now, if any. */
 export function actingLocal(snap: Snapshot): string | null {
@@ -47,7 +47,7 @@ export function Game() {
   useGameSounds(g, snap.me, anim.revealed);
   const { card, dismiss: dismissCard } = useCardReveal(g, anim.revealed);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const bursts = useJuice(g, anim.revealed, wrapRef);
+  const { bursts, callout } = useJuice(g, anim.revealed, wrapRef, snap.me);
   // Money, bath bubbles and the Catnip Patch as of where the animation has got to.
   const shown: GameState = { ...g, players: anim.view.players, pot: anim.view.pot };
   // Once the token has landed, outline the space it landed on in the player's color.
@@ -60,6 +60,7 @@ export function Game() {
       <div className="board-wrap" ref={wrapRef}>
         <Board game={shown} positions={anim.positions} onTile={setTile} highlight={tile} landed={landed} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
         <Bursts bursts={bursts} />
+        <CalloutText callout={callout} />
         {card && <CardReveal g={g} deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} onClose={dismissCard} />}
       </div>
       <aside className="side">
