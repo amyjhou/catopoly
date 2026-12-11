@@ -45,16 +45,18 @@ export function Game() {
   const anim = useAnimator(g);
   useGameSounds(g, snap.me, anim.revealed);
   const { card, dismiss: dismissCard } = useCardReveal(g, anim.revealed);
+  // Money, bath bubbles and the Catnip Patch as of where the animation has got to.
+  const shown: GameState = { ...g, players: anim.view.players, pot: anim.view.pot };
 
   return (
     <div className="game">
       <TopBar g={g} snap={snap} onMenu={() => setSheet('menu')} onSound={() => setSheet('sound')} />
       <div className="board-wrap">
-        <Board game={g} positions={anim.positions} onTile={setTile} highlight={tile} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
+        <Board game={shown} positions={anim.positions} onTile={setTile} highlight={tile} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
         {card && <CardReveal g={g} deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} onClose={dismissCard} />}
       </div>
       <aside className="side">
-        <Players g={g} snap={snap} />
+        <Players g={shown} snap={snap} />
         <div className="side-actions">
           <Button kind="secondary" disabled={!viewer} onClick={() => setSheet('cats')}>
             <Icon name="cat" size={22} /> {TEXT.game.myCats}
@@ -67,11 +69,6 @@ export function Game() {
         <Log g={g} revealed={anim.revealed} />
       </aside>
 
-      {tile !== null && (
-        <Sheet onClose={() => setTile(null)}>
-          <Deed game={g} space={tile} viewer={viewer} />
-        </Sheet>
-      )}
       {sheet === 'cats' && viewer && <MyCats g={g} viewer={viewer} onClose={() => setSheet(null)} onTile={(i) => setTile(i)} />}
       {sheet === 'trade' && viewer && <TradeBuilder g={g} viewer={viewer} onClose={() => setSheet(null)} />}
       {sheet === 'sound' && <SoundPanel onClose={() => setSheet(null)} />}
@@ -85,6 +82,12 @@ export function Game() {
               {TEXT.game.leave}
             </Button>
           </div>
+        </Sheet>
+      )}
+      {/* After the other sheets, so a cat opened from My cats shows on top of it. */}
+      {tile !== null && (
+        <Sheet onClose={() => setTile(null)}>
+          <Deed game={g} space={tile} viewer={viewer} />
         </Sheet>
       )}
       {anim.settled && <Prompts snap={snap} />}

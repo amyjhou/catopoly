@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { UI } from '../config';
-import type { GameEvent, GameState } from '../engine/types';
+import type { GameEvent, GameState, Player } from '../engine/types';
 import { boardOf } from '../engine/board';
 import { play } from '../audio/audio';
 
@@ -8,7 +8,16 @@ type Step =
   | { kind: 'hold'; ms: number }
   | { kind: 'move'; player: string; to: number; ms: number; sound: boolean }
   | { kind: 'reveal'; seq: number; event?: GameEvent }
-  | { kind: 'land' };
+  | { kind: 'land' }
+  | { kind: 'show'; view: View };
+
+/** The parts of the game that should only change once the animation reaches them. */
+export interface View {
+  players: Player[];
+  pot: number;
+}
+
+const viewOf = (g: GameState): View => ({ players: g.players, pot: g.pot });
 
 export interface Animation {
   /** Where each token is drawn right now. */
@@ -19,6 +28,8 @@ export interface Animation {
   rolling: boolean;
   /** Nothing left to animate. */
   settled: boolean;
+  /** Players' money and status, and the Catnip Patch, as they should look right now. */
+  view: View;
 }
 
 /** How long the screen needs to play out the log entries after `sinceSeq`. Used to pace AI moves. */
@@ -49,6 +60,7 @@ export function useAnimator(g: GameState): Animation {
   const [revealed, setRevealed] = useState(g.logSeq);
   const [rolling, setRolling] = useState(false);
   const [settled, setSettled] = useState(true);
+  const [view, setView] = useState<View>(() => viewOf(g));
   const queue = useRef<Step[]>([]);
   const seen = useRef(g.logSeq);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -64,8 +76,12 @@ export function useAnimator(g: GameState): Animation {
       queue.current = [];
       setPositions(Object.fromEntries(g.players.map((p) => [p.id, p.pos])));
       setRevealed(g.logSeq);
+      setView(viewOf(g));
       return;
     }
+    // Money, bath bubbles and the pot keep their old values while the token
+    // walks, and change once everything in this batch has been shown.
+    if (!fresh.some((l) => l.event?.kind === 'move' || l.event?.kind === 'roll') && !queue.current.length) setView(viewOf(g));
     for (const l of fresh) {
       const e = l.event;
       if (e?.kind === 'roll') {
@@ -85,6 +101,7 @@ export function useAnimator(g: GameState): Animation {
         if (l.text) queue.current.push({ kind: 'hold', ms: UI.eventPauseMs });
       }
     }
+    queue.current.push({ kind: 'show', view: viewOf(g) });
     if (!timer.current) run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [g.logSeq]);
@@ -99,12 +116,14 @@ export function useAnimator(g: GameState): Animation {
       const g = latest.current;
       setPositions(Object.fromEntries(g.players.map((p) => [p.id, p.pos])));
       setRevealed(g.logSeq);
+      setView(viewOf(g));
       return;
     }
     setSettled(false);
     let wait = 0;
     if (step.kind === 'hold') wait = step.ms;
     else if (step.kind === 'land') setRolling(false);
+    else if (step.kind === 'show') setView(step.view);
     else if (step.kind === 'move') {
       setPositions((p) => ({ ...p, [step.player]: step.to }));
       if (step.sound) play('step');
@@ -123,5 +142,5 @@ export function useAnimator(g: GameState): Animation {
     [],
   );
 
-  return { positions, revealed, rolling, settled };
+  return { positions, revealed, rolling, settled, view };
 }

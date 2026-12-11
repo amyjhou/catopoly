@@ -25,6 +25,11 @@ body,
   margin: 0;
   min-height: 100%;
 }
+html {
+  /* Stop iOS from enlarging small text on its own, which cut off board labels. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 body {
   font-family: var(--body);
   color: var(--ink);
@@ -631,8 +636,15 @@ textarea {
   flex-direction: inherit;
 }
 .beds .icon {
-  width: 1.9cqw;
-  height: 1.9cqw;
+  /* --cell is one board space's width, set by the board. Four beds must fit in it. */
+  width: min(1.9cqw, calc((var(--cell, 8cqw) - 5px) / 4));
+  height: min(1.9cqw, calc((var(--cell, 8cqw) - 5px) / 4));
+}
+.bed-count {
+  display: none;
+  font-weight: 800;
+  line-height: 1;
+  color: #2c1f16;
 }
 .tile-body {
   flex: 1;
@@ -650,6 +662,7 @@ textarea {
   font-weight: 700;
   font-size: max(5.5px, 1.3cqw);
   line-height: 1.05;
+  -webkit-hyphens: auto;
   hyphens: auto;
   overflow-wrap: break-word;
   max-width: 100%;
@@ -681,6 +694,7 @@ textarea {
 }
 .pot-amt {
   color: #3d8a5c;
+  white-space: nowrap;
 }
 .tile-icon {
   width: 3.4cqw;
@@ -729,6 +743,54 @@ textarea {
   .tile-icon {
     width: 2.8cqw;
     height: 2.8cqw;
+  }
+}
+/* The giant board's corners are smaller, so its corner pictures and names shrink at every size. */
+.board-giant .tile:is(.kind-start, .kind-tub, .kind-pot, .kind-gotoTub) .tile-icon {
+  width: 4.4cqw;
+  height: 4.4cqw;
+}
+.board-giant .tile:is(.kind-start, .kind-tub, .kind-pot, .kind-gotoTub) .tile-name {
+  font-size: max(5.5px, 1.35cqw);
+}
+/*
+ * Phone-sized boards: spaces are only about 25px wide, so show one bed with a
+ * count instead of a row of beds, and shrink the corner pictures so the
+ * Catnip Patch amount has room. The giant board's spaces are narrower, so it
+ * switches over at a wider board.
+ */
+@container (max-width: 439px) {
+  .board-classic .beds .icon:not(:first-child) {
+    display: none;
+  }
+  .board-classic .bed-count {
+    display: block;
+    font-size: max(6px, 1.5cqw);
+  }
+  .board-classic .beds .icon {
+    width: max(6px, 1.9cqw);
+    height: max(6px, 1.9cqw);
+  }
+  .board-classic .tile:is(.kind-start, .kind-tub, .kind-pot, .kind-gotoTub) .tile-icon {
+    width: 4.6cqw;
+    height: 4.6cqw;
+  }
+}
+@container (max-width: 599px) {
+  .board-giant .beds .icon:not(:first-child) {
+    display: none;
+  }
+  .board-giant .bed-count {
+    display: block;
+    font-size: max(6px, 1.2cqw);
+  }
+  .board-giant .beds .icon {
+    width: max(6px, 1.5cqw);
+    height: max(6px, 1.5cqw);
+  }
+  .board-giant .tile:is(.kind-start, .kind-tub, .kind-pot, .kind-gotoTub) .tile-icon {
+    width: 3.4cqw;
+    height: 3.4cqw;
   }
 }
 
@@ -1128,7 +1190,12 @@ textarea {
 }
 .sheet {
   width: 100%;
-  max-height: 88dvh;
+  /* svh is the height left when the browser's toolbars show, so the bottom of
+     a tall card stays on screen on iPhones. vh is the fallback for older ones. */
+  max-height: 85vh;
+  max-height: 88svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--cream);
   border-radius: 22px 22px 0 0;
   display: flex;
@@ -1159,7 +1226,11 @@ textarea {
   margin: 0;
 }
 .sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 0.6rem 1.1rem 1.2rem;
   display: flex;
   flex-direction: column;
@@ -1172,7 +1243,8 @@ textarea {
   .sheet {
     width: min(480px, 94vw);
     border-radius: 22px;
-    max-height: 86dvh;
+    max-height: 84vh;
+    max-height: 86svh;
   }
   .sheet-wide {
     width: min(720px, 94vw);

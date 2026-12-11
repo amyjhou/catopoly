@@ -38,7 +38,7 @@ export function Board({ game, positions, onTile, center, highlight }: { game: Ga
   const tracks = `${CORNER}fr repeat(${n - 1}, 1fr) ${CORNER}fr`;
 
   return (
-    <div className={`board board-${board.id}`} role="grid" aria-label={TEXT.aria.board} style={{ gridTemplateColumns: tracks, gridTemplateRows: tracks }}>
+    <div className={`board board-${board.id}`} role="grid" aria-label={TEXT.aria.board} style={{ gridTemplateColumns: tracks, gridTemplateRows: tracks, ['--cell' as string]: `calc(100cqw / ${CORNER * 2 + n - 1})` }}>
       {board.spaces.map((d, i) => {
         const { row, col, side } = placeOf(i, n);
         const o = own(game, i);
@@ -54,7 +54,14 @@ export function Board({ game, positions, onTile, center, highlight }: { game: Ga
           >
             {group && (
               <span className="band" style={{ background: group.color }}>
-                {o.houses > 0 && o.houses < 5 && <span className="beds">{Array.from({ length: o.houses }, (_, k) => <Icon key={k} name="house" />)}</span>}
+                {o.houses > 0 && o.houses < 5 && (
+                  <span className="beds">
+                    {Array.from({ length: o.houses }, (_, k) => (
+                      <Icon key={k} name="house" />
+                    ))}
+                    {o.houses > 1 && <span className="bed-count">{o.houses}</span>}
+                  </span>
+                )}
                 {o.houses === 5 && (
                   <span className="beds">
                     <Icon name="castle" />

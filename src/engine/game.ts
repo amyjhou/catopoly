@@ -558,17 +558,18 @@ function moveBy(s: GameState, p: Player, steps: number) {
   const from = p.pos;
   const n = boardOf(s).size;
   const to = (((from + steps) % n) + n) % n;
-  if (steps > 0 && to < from) passStart(s, p);
   p.pos = to;
   pushEvent(s, { kind: 'move', player: p.id, from, to, direct: steps < 0 });
+  // Logged after the move so the screen shows it once the cat has walked past.
+  if (steps > 0 && to < from) passStart(s, p);
   resolveLanding(s, p);
 }
 
 function moveTo(s: GameState, p: Player, to: number, collect = true) {
   const from = p.pos;
-  if (collect && to <= from) passStart(s, p);
   p.pos = to;
   pushEvent(s, { kind: 'move', player: p.id, from, to, direct: false });
+  if (collect && to <= from) passStart(s, p);
   resolveLanding(s, p);
 }
 
