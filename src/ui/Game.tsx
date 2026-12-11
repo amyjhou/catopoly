@@ -10,6 +10,7 @@ import { Deed } from './Deed';
 import { SoundPanel } from './Home';
 import { AuctionSheet, IncomingTrade, TradeBuilder } from './Trade';
 import { useAnimator, type Animation } from './useAnimator';
+import { Bursts, useJuice } from './juice';
 
 /** The local human who needs to act right now, if any. */
 export function actingLocal(snap: Snapshot): string | null {
@@ -45,6 +46,8 @@ export function Game() {
   const anim = useAnimator(g);
   useGameSounds(g, snap.me, anim.revealed);
   const { card, dismiss: dismissCard } = useCardReveal(g, anim.revealed);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const bursts = useJuice(g, anim.revealed, wrapRef);
   // Money, bath bubbles and the Catnip Patch as of where the animation has got to.
   const shown: GameState = { ...g, players: anim.view.players, pot: anim.view.pot };
   // Once the token has landed, outline the space it landed on in the player's color.
@@ -54,8 +57,9 @@ export function Game() {
   return (
     <div className="game">
       <TopBar g={g} snap={snap} onMenu={() => setSheet('menu')} onSound={() => setSheet('sound')} />
-      <div className="board-wrap">
+      <div className="board-wrap" ref={wrapRef}>
         <Board game={shown} positions={anim.positions} onTile={setTile} highlight={tile} landed={landed} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
+        <Bursts bursts={bursts} />
         {card && <CardReveal g={g} deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} onClose={dismissCard} />}
       </div>
       <aside className="side">
@@ -202,7 +206,7 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
   return (
     <div className="center">
       <div className="center-top">
-        <div className={`turn-pill ${myTurn ? 'mine' : ''}`} style={{ ['--pc' as string]: cur.color }}>
+        <div key={`${cur.id}-${g.round}`} className={`turn-pill ${myTurn ? 'mine' : ''}`} style={{ ['--pc' as string]: cur.color }}>
           <Icon name={cur.token} size={24} />
           <span>{myTurn ? TEXT.game.yourTurn : TEXT.game.theirTurn(cur.name)}</span>
         </div>
@@ -293,12 +297,22 @@ function Cash({ value }: { value: number }) {
   const prev = useRef(value);
   const shownRef = useRef(value);
   const nextId = useRef(0);
+  const numRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const from = prev.current;
     if (value === from) return;
     prev.current = value;
     const id = ++nextId.current;
-    setFloats((f) => [...f.slice(-2), { id, delta: value - from }]);
+    const delta = value - from;
+    setFloats((f) => [...f.slice(-2), { id, delta }]);
+    if (!reducedMotion()) {
+      // A quick pop: bigger for bigger amounts.
+      const big = Math.min(0.35, 0.12 + Math.abs(delta) / 4000);
+      numRef.current?.animate?.(
+        [{ transform: 'scale(1)' }, { transform: `scale(${1 + big}) rotate(${delta > 0 ? -3 : 3}deg)`, color: delta > 0 ? '#3d8a5a' : '#d0574b' }, { transform: 'scale(1)' }],
+        { duration: 420, easing: 'cubic-bezier(0.3, 1.6, 0.5, 1)' },
+      );
+    }
     if (reducedMotion()) {
       shownRef.current = value;
       setShown(value);
@@ -319,7 +333,7 @@ function Cash({ value }: { value: number }) {
   }, [value]);
   return (
     <>
-      <strong className="cash-num">{money(shown)}</strong>
+      <strong ref={numRef} className="cash-num">{money(shown)}</strong>
       {floats.map((f) => (
         <span key={f.id} className={`cash-float ${f.delta > 0 ? 'up' : 'down'}`} aria-hidden="true" onAnimationEnd={() => setFloats((fs) => fs.filter((x) => x.id !== f.id))}>
           {f.delta > 0 ? '+' : '−'}

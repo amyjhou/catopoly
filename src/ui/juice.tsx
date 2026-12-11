@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { boardOf } from '../engine/game';
+import type { GameState } from '../engine/types';
+import { centerOf } from './Board';
+import { Icon, reducedMotion } from './common';
+
+/** A little spray of pictures that flies out from one spot on the board. */
+type Burst = { id: number; x: number; y: number; icon: string; count: number; spread: number };
+type BurstSpec = Omit<Burst, 'id'>;
+
+let nextBurst = 0;
+const BURST_MS = 1100;
+
+/**
+ * Game feel: as each happening is shown on screen, spray pictures from
+ * where it happened and give the board a nudge for big moments. Nothing
+ * here changes the game; it only reacts to what the animation reveals.
+ */
+export function useJuice(g: GameState, revealed: number, wrap: RefObject<HTMLDivElement | null>) {
+  const [bursts, setBursts] = useState<Burst[]>([]);
+  const seen = useRef(revealed);
+  useEffect(() => {
+    const fresh = g.log.filter((l) => l.id > seen.current && l.id <= revealed);
+    seen.current = Math.max(seen.current, revealed);
+    if (!fresh.length || reducedMotion()) return;
+    const n = boardOf(g).side;
+    const at = (space: number) => centerOf(space, n);
+    const posOf = (pid: string) => g.players.find((p) => p.id === pid)?.pos ?? 0;
+    const add: BurstSpec[] = [];
+    let shake = 0;
+    for (const l of fresh) {
+      const e = l.event;
+      if (!e) continue;
+      if (e.kind === 'buy') add.push({ ...at(e.space), icon: 'red_heart', count: 10, spread: 9 });
+      else if (e.kind === 'build') {
+        const castle = g.props[e.space]?.houses === 5;
+        add.push({ ...at(e.space), icon: castle ? 'sparkles' : 'house', count: castle ? 16 : 9, spread: castle ? 14 : 8 });
+        if (castle) shake = Math.max(shake, 0.5);
+      } else if (e.kind === 'pot' && e.amount > 0) {
+        add.push({ ...at(posOf(e.player)), icon: 'herb', count: 14, spread: 14 });
+        add.push({ x: 50, y: 50, icon: 'coin', count: 12, spread: 18 });
+        shake = Math.max(shake, 0.7);
+      } else if (e.kind === 'tub') {
+        add.push({ ...at(posOf(e.player)), icon: 'droplet', count: 10, spread: 9 });
+        shake = Math.max(shake, 0.4);
+      } else if (e.kind === 'cash' && e.delta <= -200) shake = Math.max(shake, Math.min(1, 0.3 - e.delta / 1500));
+      else if (e.kind === 'trade') add.push({ x: 50, y: 50, icon: 'handshake', count: 8, spread: 12 });
+      else if (e.kind === 'gameover') {
+        add.push({ x: 50, y: 50, icon: 'party_popper', count: 22, spread: 30 });
+        add.push({ x: 50, y: 50, icon: 'sparkles', count: 16, spread: 24 });
+      }
+    }
+    if (add.length) {
+      const made = add.map((b) => ({ ...b, id: ++nextBurst }));
+      setBursts((bs) => [...bs, ...made]);
+      setTimeout(() => setBursts((bs) => bs.filter((b) => !made.includes(b))), BURST_MS);
+    }
+    if (shake > 0) shakeBoard(wrap.current, shake);
+  }, [revealed, g, wrap]);
+  return bursts;
+}
+
+function shakeBoard(el: HTMLElement | null, strength: number) {
+  if (!el?.animate) return;
+  const s = strength;
+  el.animate(
+    [
+      { transform: 'none' },
+      { transform: `translate(${-5 * s}px, ${2 * s}px) rotate(${-0.7 * s}deg)` },
+      { transform: `translate(${5 * s}px, ${-2 * s}px) rotate(${0.6 * s}deg)` },
+      { transform: `translate(${-3 * s}px, ${1 * s}px) rotate(${-0.3 * s}deg)` },
+      { transform: `translate(${2 * s}px, 0) rotate(${0.15 * s}deg)` },
+      { transform: 'none' },
+    ],
+    { duration: 420, easing: 'ease-out' },
+  );
+}
+
+export function Bursts({ bursts }: { bursts: Burst[] }) {
+  return (
+    <div className="bursts" aria-hidden="true">
+      {bursts.map((b) => (
+        <div key={b.id} className="burst" style={{ left: `${b.x}%`, top: `${b.y}%` }}>
+          {Array.from({ length: b.count }, (_, k) => {
+            const angle = (k / b.count) * Math.PI * 2 + (b.id % 7) * 0.45;
+            const reach = b.spread * (0.6 + ((k * 37) % 10) / 25);
+            const style = {
+              '--dx': `${(Math.cos(angle) * reach).toFixed(2)}cqw`,
+              '--dy': `${(Math.sin(angle) * reach - b.spread * 0.35).toFixed(2)}cqw`,
+              '--rot': `${((k * 53) % 140) - 70}deg`,
+              animationDelay: `${(k % 4) * 25}ms`,
+            } as CSSProperties;
+            return (
+              <span key={k} className="bit" style={style}>
+                <Icon name={b.icon} />
+              </span>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}

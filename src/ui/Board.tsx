@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { GROUPS, TEXT, money } from '../config';
 import { boardOf, own } from '../engine/game';
 import type { GameState } from '../engine/types';
-import { Icon } from './common';
+import { Icon, reducedMotion } from './common';
 
 const CORNER = 1.6;
 
@@ -148,7 +148,7 @@ export function placeOf(i: number, n = 10): { row: number; col: number; side: 'b
 }
 
 /** Center of a space as a percentage of the board. */
-function centerOf(i: number, n: number) {
+export function centerOf(i: number, n: number) {
   const total = CORNER * 2 + (n - 1);
   const offset = (k: number) => (k === 0 ? 0 : CORNER + (k - 1));
   const span = (k: number) => (k === 0 || k === n ? CORNER : 1);
@@ -163,6 +163,26 @@ export function Board({ game, positions, onTile, center, highlight, landed }: { 
   const n = board.side;
   const ref = useRef<HTMLDivElement>(null);
   useFitLabels(ref, board.id);
+  // Each step a token takes gets a little hop with a squash on landing.
+  const tokenEls = useRef<Record<string, HTMLDivElement | null>>({});
+  const lastPos = useRef<Record<string, number>>({});
+  useLayoutEffect(() => {
+    for (const p of active) {
+      const pos = positions[p.id] ?? p.pos;
+      const before = lastPos.current[p.id];
+      lastPos.current[p.id] = pos;
+      if (before === undefined || before === pos || reducedMotion()) continue;
+      tokenEls.current[p.id]?.animate?.(
+        [
+          { transform: 'translate(-50%, -55%)' },
+          { transform: 'translate(-50%, -100%) scale(0.94, 1.08)', offset: 0.45 },
+          { transform: 'translate(-50%, -52%) scale(1.12, 0.86)', offset: 0.8 },
+          { transform: 'translate(-50%, -55%)' },
+        ],
+        { duration: 210, easing: 'ease-out' },
+      );
+    }
+  });
   const tracks = `${CORNER}fr repeat(${n - 1}, 1fr) ${CORNER}fr`;
 
   return (
@@ -221,7 +241,7 @@ export function Board({ game, positions, onTile, center, highlight, landed }: { 
           const dx = stack > 1 ? (k - (stack - 1) / 2) * 1.8 * (10 / n) : 0;
           const dy = stack > 1 ? (k % 2 ? 1.2 : -1.2) * (10 / n) : 0;
           return (
-            <div key={p.id} className={`token ${p.id === current.id ? 'current' : ''} ${p.inTub ? 'soaking' : ''}`} style={{ left: `${x + dx}%`, top: `${y + dy}%`, ['--pc' as string]: p.color }}>
+            <div key={p.id} ref={(el) => void (tokenEls.current[p.id] = el)} className={`token ${p.id === current.id ? 'current' : ''} ${p.inTub ? 'soaking' : ''}`} style={{ left: `${x + dx}%`, top: `${y + dy}%`, ['--pc' as string]: p.color }}>
               <Icon name={p.token} />
             </div>
           );

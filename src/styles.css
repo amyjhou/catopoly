@@ -115,11 +115,13 @@ button:disabled {
   gap: 0.4rem;
   align-items: center;
   justify-content: center;
-  transition: transform 0.08s ease, box-shadow 0.15s ease, background 0.15s;
+  /* Springs back past its size a touch when let go. */
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.15s ease, background 0.15s;
   touch-action: manipulation;
 }
 .btn:active:not(:disabled) {
-  transform: translateY(2px) scale(0.98);
+  transform: translateY(2px) scale(0.93);
+  transition-duration: 0.06s;
 }
 .btn-primary {
   background: var(--accent);
@@ -161,6 +163,18 @@ button:disabled {
   font-size: 1.2rem;
   min-height: 52px;
   padding: 0.6rem 1.8rem;
+}
+/* The main action (Roll, End turn) gently breathes so it's clear what to press. */
+.btn.big:not(:disabled) {
+  animation: breathe 2.4s ease-in-out infinite;
+}
+.btn.big:active {
+  animation: none;
+}
+@keyframes breathe {
+  50% {
+    transform: scale(1.05) rotate(-0.8deg);
+  }
 }
 .icon-btn {
   width: 44px;
@@ -529,6 +543,51 @@ textarea {
   grid-area: board;
   position: relative;
   width: var(--board);
+  container-type: inline-size;
+}
+
+/* Pictures that spray out when something good (or splashy) happens. */
+.bursts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.bit {
+  position: absolute;
+  left: -2.1cqw;
+  top: -2.1cqw;
+  width: 4.2cqw;
+  height: 4.2cqw;
+  opacity: 0;
+  animation: bit 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+.bit .icon {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 1px rgba(74, 52, 38, 0.3));
+}
+@keyframes bit {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.3);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.7), calc(var(--dy) * 0.7)) scale(1.15) rotate(calc(var(--rot) * 0.5));
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) + 7cqw)) scale(0.7) rotate(var(--rot));
+  }
 }
 .side {
   grid-area: side;
@@ -870,10 +929,19 @@ textarea {
   font-family: var(--head);
   font-weight: 600;
 }
+.turn-pill {
+  animation: pillPop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
 .turn-pill.mine {
   background: var(--pc);
   color: white;
-  animation: glow 1.8s ease-in-out infinite;
+  animation: pillPop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1), glow 1.8s ease-in-out 0.5s infinite;
+}
+@keyframes pillPop {
+  from {
+    transform: scale(0.4) rotate(-8deg);
+    opacity: 0;
+  }
 }
 @keyframes glow {
   50% {
@@ -1063,7 +1131,16 @@ textarea {
   text-align: center;
   box-shadow: 0 12px 40px rgba(74, 52, 38, 0.3);
   border: 4px solid var(--accent-soft);
-  animation: flipIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+  animation: flipIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1), sway 3.2s ease-in-out 0.45s infinite;
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.2deg) translateY(-4px);
+  }
 }
 .deck-oops .card-face {
   border-color: #b8a0d9;
@@ -1149,11 +1226,16 @@ textarea {
 .cash-num {
   font-variant-numeric: tabular-nums;
 }
+.cash-num {
+  display: inline-block;
+}
 .cash-float {
   position: absolute;
   right: 0;
   top: -0.3rem;
-  font-size: 0.95rem;
+  font-family: var(--head);
+  font-size: 1.1rem;
+  text-shadow: 0 1px 0 white, 0 2px 4px rgba(74, 52, 38, 0.2);
   font-weight: 700;
   white-space: nowrap;
   pointer-events: none;
@@ -1168,11 +1250,14 @@ textarea {
 @keyframes cashFloat {
   0% {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(4px) scale(0.5);
   }
   15% {
     opacity: 1;
-    transform: translateY(-8px);
+    transform: translateY(-8px) scale(1.25) rotate(-4deg);
+  }
+  30% {
+    transform: translateY(-10px) scale(1) rotate(0);
   }
   75% {
     opacity: 1;

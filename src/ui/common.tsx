@@ -55,6 +55,24 @@ const PIPS: Record<number, [number, number][]> = {
 
 export function Die({ value, rolling }: { value: number; rolling: boolean }) {
   const [shown, setShown] = useState(value);
+  const ref = useRef<SVGSVGElement>(null);
+  const wasRolling = useRef(rolling);
+  useEffect(() => {
+    // Land with a squash and a bounce.
+    if (wasRolling.current && !rolling && !reducedMotion()) {
+      ref.current?.animate?.(
+        [
+          { transform: 'translateY(-14%) rotate(-8deg)' },
+          { transform: 'translateY(0) scale(1.22, 0.78)', offset: 0.35 },
+          { transform: 'translateY(-6%) scale(0.92, 1.1)', offset: 0.6 },
+          { transform: 'translateY(0) scale(1.04, 0.97)', offset: 0.8 },
+          { transform: 'none' },
+        ],
+        { duration: 460, easing: 'ease-out' },
+      );
+    }
+    wasRolling.current = rolling;
+  }, [rolling]);
   useEffect(() => {
     if (!rolling) {
       setShown(value);
@@ -64,7 +82,7 @@ export function Die({ value, rolling }: { value: number; rolling: boolean }) {
     return () => clearInterval(id);
   }, [rolling, value]);
   return (
-    <svg viewBox="0 0 100 100" className={`die ${rolling ? 'rolling' : ''}`}>
+    <svg ref={ref} viewBox="0 0 100 100" className={`die ${rolling ? 'rolling' : ''}`}>
       <rect x="4" y="4" width="92" height="92" rx="22" className="die-face" />
       {PIPS[shown].map(([x, y], i) => (
         // Paw-print pips: a toe bean cluster for each pip.
