@@ -2,7 +2,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import { APP } from './src/config';
+import { APP } from './src/config.ts';
 
 // GitHub Pages serves the site from /<repo>/; override with BASE_PATH if needed.
 const base = process.env.BASE_PATH ?? '/catopoly/';

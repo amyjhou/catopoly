@@ -205,7 +205,7 @@ textarea {
   gap: 0.4rem;
 }
 .chip {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.35rem 0.8rem;
   border-radius: 999px;
   border: 2px solid var(--cream-2);
@@ -229,7 +229,7 @@ textarea {
   border: none;
   background: white;
   padding: 0.35rem 0.75rem;
-  min-height: 36px;
+  min-height: 44px;
   font-size: 0.9rem;
 }
 .segmented button.on {
@@ -495,7 +495,7 @@ textarea {
   grid-template-rows: auto auto 1fr;
   justify-items: center;
   min-height: 100dvh;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .topbar {
   grid-area: top;
@@ -1163,7 +1163,7 @@ textarea {
   font-family: var(--head);
   font-weight: 600;
   cursor: pointer;
-  min-height: 32px;
+  min-height: 44px;
   display: flex;
   align-items: center;
 }
@@ -1198,6 +1198,15 @@ textarea {
     opacity: 0;
   }
 }
+.sheet-backdrop.closing {
+  animation: fadeOut 0.18s ease-in forwards;
+  pointer-events: none;
+}
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
 .sheet {
   width: 100%;
   /* svh is the height left when the browser's toolbars show, so the bottom of
@@ -1216,6 +1225,15 @@ textarea {
 @keyframes slideUp {
   from {
     transform: translateY(40%);
+    opacity: 0;
+  }
+}
+.sheet.closing {
+  animation: slideDown 0.18s ease-in forwards;
+}
+@keyframes slideDown {
+  to {
+    transform: translateY(30%);
     opacity: 0;
   }
 }
@@ -1472,7 +1490,7 @@ textarea {
   gap: 0.35rem;
 }
 .prop-chip {
-  min-height: 38px;
+  min-height: 44px;
   border: 2px solid var(--cream-2);
   border-radius: 10px;
   background: var(--cream);
@@ -1498,7 +1516,7 @@ textarea {
 }
 .stepper button {
   min-width: 44px;
-  min-height: 40px;
+  min-height: 44px;
   border-radius: 10px;
   border: 2px solid var(--cream-2);
   background: var(--cream);

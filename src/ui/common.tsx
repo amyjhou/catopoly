@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { TEXT, TOKENS } from '../config';
 import { play } from '../audio/audio';
 import { session } from '../net/session';
@@ -105,26 +105,46 @@ function unlockPage() {
   window.scrollTo(0, savedScroll);
 }
 
+/** True when the person has asked their device for less motion. */
+export function reducedMotion(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+const SHEET_CLOSE_MS = 180;
+
 export function Sheet({ children, onClose, title, wide }: { children: ReactNode; onClose?: () => void; title?: ReactNode; wide?: boolean }) {
+  const [closing, setClosing] = useState(false);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const closingRef = useRef(false);
+  // Slide the sheet away first, then tell the parent it closed.
+  const requestClose = useCallback(() => {
+    if (!closeRef.current) return;
+    if (closingRef.current) return;
+    if (reducedMotion()) return closeRef.current();
+    closingRef.current = true;
+    setClosing(true);
+    setTimeout(() => closeRef.current?.(), SHEET_CLOSE_MS);
+  }, []);
   useEffect(() => {
     lockPage();
     return unlockPage;
   }, []);
   useEffect(() => {
     if (!onClose) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && requestClose();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+  }, [onClose, requestClose]);
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className={`sheet ${wide ? 'sheet-wide' : ''}`} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+    <div className={`sheet-backdrop ${closing ? 'closing' : ''}`} onClick={onClose ? requestClose : undefined}>
+      <div className={`sheet ${wide ? 'sheet-wide' : ''} ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-grip" />
         {(title || onClose) && (
           <div className="sheet-head">
             <h2>{title}</h2>
             {onClose && (
-              <button className="icon-btn" aria-label={TEXT.aria.close} onClick={onClose}>
+              <button className="icon-btn" aria-label={TEXT.aria.close} onClick={requestClose}>
                 ✕
               </button>
             )}
