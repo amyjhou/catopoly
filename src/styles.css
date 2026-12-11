@@ -1211,9 +1211,114 @@ textarea {
   color: var(--ink-2);
 }
 @keyframes flipIn {
-  from {
-    transform: rotateY(90deg) scale(0.6);
+  0% {
+    transform: perspective(700px) translateY(30%) rotateY(-180deg) scale(0.5);
     opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  70% {
+    transform: perspective(700px) rotateY(12deg) scale(1.06);
+  }
+  100% {
+    transform: perspective(700px) rotateY(0) scale(1);
+  }
+}
+/* The board dims while a card is up, so the card is the star. */
+.card-reveal {
+  background: radial-gradient(circle, rgba(74, 52, 38, 0.05), rgba(74, 52, 38, 0.38));
+  border-radius: 18px;
+  animation: dimIn 0.3s ease-out;
+}
+@keyframes dimIn {
+  from {
+    background-color: transparent;
+    opacity: 0;
+  }
+}
+/* A glint of light sweeps across a fresh card. */
+.card-face {
+  position: relative;
+  overflow: hidden;
+}
+.card-face::after {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  transform: skewX(-18deg);
+  animation: glint 0.9s ease-in-out 0.45s both;
+  pointer-events: none;
+}
+@keyframes glint {
+  from {
+    left: -60%;
+  }
+  to {
+    left: 130%;
+  }
+}
+
+/* ---------- Winner party ---------- */
+.confetti {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 40;
+}
+.confetti span {
+  position: absolute;
+  top: -20px;
+  animation-name: confettiFall;
+  animation-timing-function: cubic-bezier(0.35, 0.1, 0.6, 1);
+  animation-iteration-count: 2;
+  animation-fill-mode: both;
+  opacity: 0.95;
+}
+@keyframes confettiFall {
+  0% {
+    transform: translate(0, 0) rotate(0) rotateY(0);
+  }
+  100% {
+    transform: translate(var(--drift), 110vh) rotate(var(--spin)) rotateY(3turn);
+  }
+}
+.trophy-shine {
+  animation: trophyIn 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both, trophyWiggle 2.4s ease-in-out 0.8s infinite;
+  filter: drop-shadow(0 0 12px rgba(245, 185, 66, 0.7));
+}
+@keyframes trophyIn {
+  from {
+    transform: scale(0) rotate(-30deg);
+  }
+}
+@keyframes trophyWiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  10% {
+    transform: rotate(-8deg) scale(1.06);
+  }
+  20% {
+    transform: rotate(7deg) scale(1.06);
+  }
+  30% {
+    transform: rotate(0);
+  }
+}
+.winner-bounce {
+  animation: winnerBounce 0.9s ease-in-out 0.5s infinite alternate;
+}
+@keyframes winnerBounce {
+  from {
+    transform: translateY(0) scale(1, 1);
+  }
+  to {
+    transform: translateY(-10px) scale(1.04, 0.97);
   }
 }
 

@@ -113,9 +113,15 @@ function noise(at: number, dur: number, opts: { vol?: number; freq?: number; q?:
 // Sound effects
 // ---------------------------------------------------------------------------
 
-export type Sfx = 'tap' | 'dice' | 'step' | 'coin' | 'pay' | 'buy' | 'card' | 'splash' | 'meow' | 'turn' | 'build' | 'win' | 'pop' | 'error';
+export type Sfx =
+  | 'tap' | 'dice' | 'land' | 'step' | 'coin' | 'pay' | 'ouch' | 'buy' | 'card' | 'splash' | 'meow'
+  | 'turn' | 'build' | 'castle' | 'jackpot' | 'doubles' | 'win' | 'pop' | 'error';
 
-export function play(name: Sfx) {
+/** A cheerful scale the walking steps climb, so a long move rises in pitch. */
+const STEP_SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+
+/** n: for 'step', how many spaces into the move this one is. */
+export function play(name: Sfx, n = 0) {
   if (!ctx || settings.sfx <= 0) return;
   const t = ctx.currentTime + 0.01;
   switch (name) {
@@ -125,9 +131,17 @@ export function play(name: Sfx) {
     case 'dice':
       for (let i = 0; i < 7; i++) noise(t + i * 0.06 + Math.random() * 0.03, 0.05, { freq: 2500 + Math.random() * 2000, q: 4, vol: 0.35 });
       break;
-    case 'step':
-      tone(520 + Math.random() * 60, t, 0.07, { vol: 0.08, type: 'triangle' });
+    case 'land':
+      // A soft wooden thunk as a die hits the table.
+      tone(180, t, 0.12, { vol: 0.28, glide: 90 });
+      noise(t, 0.05, { freq: 1400, q: 2, vol: 0.18 });
       break;
+    case 'step': {
+      const f = mtof(72 + STEP_SCALE[Math.min(Math.max(n - 1, 0), STEP_SCALE.length - 1)]);
+      tone(f, t, 0.09, { vol: 0.09, type: 'triangle' });
+      tone(f * 2, t, 0.05, { vol: 0.03 });
+      break;
+    }
     case 'coin':
       tone(1318, t, 0.12, { vol: 0.15 });
       tone(1760, t + 0.07, 0.3, { vol: 0.15 });
@@ -177,6 +191,29 @@ export function play(name: Sfx) {
     case 'build':
       tone(392, t, 0.08, { vol: 0.15, type: 'square' });
       tone(523, t + 0.09, 0.2, { vol: 0.12, type: 'triangle' });
+      break;
+    case 'castle':
+      // A little royal fanfare.
+      [[523, 0], [523, 0.1], [659, 0.2], [784, 0.34]].forEach(([f, d]) => tone(f, t + d, 0.18, { vol: 0.13, type: 'square' }));
+      [1047, 1319, 1568].forEach((f) => tone(f, t + 0.48, 0.7, { vol: 0.08, type: 'triangle' }));
+      noise(t + 0.48, 0.5, { freq: 6000, q: 0.5, vol: 0.06, type: 'highpass' });
+      break;
+    case 'jackpot':
+      // A shower of coins on top of a rising run.
+      [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, t + i * 0.06, 0.22, { vol: 0.12, type: 'triangle' }));
+      for (let i = 0; i < 10; i++) tone(1800 + Math.random() * 1600, t + 0.3 + i * 0.045 + Math.random() * 0.02, 0.12, { vol: 0.06 });
+      tone(2093, t + 0.4, 0.8, { vol: 0.07 });
+      break;
+    case 'doubles':
+      tone(1319, t, 0.12, { vol: 0.12, type: 'triangle' });
+      tone(1319, t + 0.12, 0.3, { vol: 0.12, type: 'triangle' });
+      tone(1976, t + 0.12, 0.35, { vol: 0.06 });
+      break;
+    case 'ouch':
+      // A sad trombone slide.
+      tone(392, t, 0.28, { vol: 0.14, type: 'sawtooth', glide: 370 });
+      tone(370, t + 0.28, 0.28, { vol: 0.13, type: 'sawtooth', glide: 349 });
+      tone(349, t + 0.56, 0.6, { vol: 0.12, type: 'sawtooth', glide: 262 });
       break;
     case 'win':
       [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.12, 0.35, { vol: 0.14, type: 'triangle' }));

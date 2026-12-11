@@ -71,6 +71,7 @@ export function Die({ value, rolling }: { value: number; rolling: boolean }) {
         { duration: 460, easing: 'ease-out' },
       );
     }
+    if (wasRolling.current && !rolling) setTimeout(() => play('land'), 120 + Math.random() * 60);
     wasRolling.current = rolling;
   }, [rolling]);
   useEffect(() => {

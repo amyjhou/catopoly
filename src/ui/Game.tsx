@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { GROUPS, RULES, TEXT, UI, money, type DeckId } from '../config';
 import { boardOf, currentPlayer, getPlayer, netWorth, priceOf, propsOf, spaceAt } from '../engine/game';
 import type { GameState, Player } from '../engine/types';
@@ -444,11 +444,12 @@ function GameOver({ g }: { g: GameState }) {
   const ranked = useMemo(() => [...g.players].sort((a, b) => netWorth(g, b.id) - netWorth(g, a.id)), [g]);
   return (
     <Sheet>
+      <Confetti />
       <div className="gameover">
-        <Icon name="trophy" size={80} />
+        <Icon name="trophy" size={80} className="trophy-shine" />
         {winner && (
           <>
-            <Icon name={winner.token} size={64} />
+            <Icon name={winner.token} size={64} className="winner-bounce" />
             <h2>{TEXT.game.winner(winner.name)}</h2>
             <p className="muted">{TEXT.game.winnerSub}</p>
           </>
@@ -511,15 +512,21 @@ function useGameSounds(g: GameState, me: string[], revealed: number) {
     for (const l of fresh) {
       const e = l.event;
       if (!e) continue;
-      if (e.kind === 'roll') sounds.add('dice');
+      if (e.kind === 'roll') {
+        sounds.add('dice');
+        if (e.dice[0] === e.dice[1] && me.includes(e.player)) setTimeout(() => play('doubles'), UI.diceRollMs + 220);
+      }
       if (e.kind === 'buy') sounds.add('buy');
       if (e.kind === 'card') sounds.add('card');
       if (e.kind === 'tub') sounds.add('splash');
-      if (e.kind === 'build') sounds.add('build');
-      if (e.kind === 'pot') sounds.add('coin');
+      if (e.kind === 'build') sounds.add(g.props[e.space]?.houses === 5 ? 'castle' : 'build');
+      if (e.kind === 'pot') sounds.add(e.amount > 0 ? 'jackpot' : 'coin');
       if (e.kind === 'trade') sounds.add('coin');
-      if (e.kind === 'gameover') sounds.add('win');
-      if (e.kind === 'cash' && me.includes(e.player)) sounds.add(e.delta > 0 ? 'coin' : 'pay');
+      if (e.kind === 'gameover') {
+        sounds.add('win');
+        setTimeout(() => play('meow'), 1100);
+      }
+      if (e.kind === 'cash' && me.includes(e.player)) sounds.add(e.delta > 0 ? 'coin' : e.delta <= -300 ? 'ouch' : 'pay');
     }
     if (g.turn !== lastTurn.current && revealed >= g.logSeq) {
       lastTurn.current = g.turn;
@@ -530,5 +537,31 @@ function useGameSounds(g: GameState, me: string[], revealed: number) {
       setTimeout(() => play(s), delay);
       delay += 120;
     }
-  }, [revealed, g.logSeq, g.turn, g.log, g.players, me]);
+  }, [revealed, g.logSeq, g.turn, g.log, g.players, g.props, me]);
+}
+
+const CONFETTI_COLORS = ['#f28c38', '#f5b942', '#4fa46b', '#4a9fd8', '#e0607e', '#9b7fd1'];
+
+/** Paper confetti raining down over the winner. Skipped under reduced motion. */
+function Confetti() {
+  const [on] = useState(() => !reducedMotion());
+  if (!on) return null;
+  return (
+    <div className="confetti" aria-hidden="true">
+      {Array.from({ length: 48 }, (_, k) => {
+        const style = {
+          left: `${(k * 61) % 100}%`,
+          background: CONFETTI_COLORS[k % CONFETTI_COLORS.length],
+          animationDelay: `${((k * 137) % 1600) / 1000}s`,
+          animationDuration: `${2.6 + ((k * 29) % 14) / 10}s`,
+          '--drift': `${((k * 43) % 120) - 60}px`,
+          '--spin': `${((k * 71) % 3) + 2}turn`,
+          width: k % 3 ? 8 : 6,
+          height: k % 3 ? 14 : 6,
+          borderRadius: k % 3 ? 2 : 6,
+        } as CSSProperties;
+        return <span key={k} style={style} />;
+      })}
+    </div>
+  );
 }

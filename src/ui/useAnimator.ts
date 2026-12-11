@@ -6,7 +6,7 @@ import { play } from '../audio/audio';
 
 type Step =
   | { kind: 'hold'; ms: number }
-  | { kind: 'move'; player: string; to: number; ms: number; sound: boolean }
+  | { kind: 'move'; player: string; to: number; ms: number; sound: boolean; n?: number }
   | { kind: 'reveal'; seq: number; event?: GameEvent }
   | { kind: 'land' }
   | { kind: 'show'; view: View };
@@ -91,7 +91,7 @@ export function useAnimator(g: GameState): Animation {
         else {
           const size = boardOf(g).size;
           const n = (e.to - e.from + size) % size;
-          for (let k = 1; k <= n; k++) queue.current.push({ kind: 'move', player: e.player, to: (e.from + k) % size, ms: UI.tokenHopMs, sound: true });
+          for (let k = 1; k <= n; k++) queue.current.push({ kind: 'move', player: e.player, to: (e.from + k) % size, ms: UI.tokenHopMs, sound: true, n: k });
         }
         queue.current.push({ kind: 'hold', ms: UI.afterLandMs }, { kind: 'reveal', seq: l.id, event: e });
       } else if (e?.kind === 'card') {
@@ -126,7 +126,7 @@ export function useAnimator(g: GameState): Animation {
     else if (step.kind === 'show') setView(step.view);
     else if (step.kind === 'move') {
       setPositions((p) => ({ ...p, [step.player]: step.to }));
-      if (step.sound) play('step');
+      if (step.sound) play('step', step.n);
       wait = step.ms;
     } else {
       setRevealed((r) => Math.max(r, step.seq));

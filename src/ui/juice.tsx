@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { TEXT } from '../config';
+import { TEXT, UI } from '../config';
 import { boardOf } from '../engine/game';
 import type { GameState } from '../engine/types';
 import { centerOf } from './Board';
@@ -45,10 +45,11 @@ export function useJuice(g: GameState, revealed: number, wrap: RefObject<HTMLDiv
       }
     };
     const mine = (pid: string) => me.includes(pid);
+    let doubles = false;
     for (const l of fresh) {
       const e = l.event;
       if (!e) continue;
-      if (e.kind === 'roll' && e.dice[0] === e.dice[1] && mine(e.player)) offer(1, { text: TEXT.callout.doubles, tone: 'gold' });
+      if (e.kind === 'roll' && e.dice[0] === e.dice[1] && mine(e.player)) doubles = true;
       else if (e.kind === 'buy') {
         add.push({ ...at(e.space), icon: 'red_heart', count: 10, spread: 9 });
         if (mine(e.player)) offer(2, { text: TEXT.callout.adopted, tone: 'good' });
@@ -85,12 +86,15 @@ export function useJuice(g: GameState, revealed: number, wrap: RefObject<HTMLDiv
       setTimeout(() => setBursts((bs) => bs.filter((b) => !made.includes(b))), BURST_MS);
     }
     if (shake > 0) shakeBoard(wrap.current, shake);
-    const words = say as Omit<Callout, 'id'> | null;
-    if (words) {
+    const show = (words: Omit<Callout, 'id'>) => {
       setCallout({ ...words, id: ++nextBurst });
       if (calloutTimer.current) clearTimeout(calloutTimer.current);
       calloutTimer.current = setTimeout(() => setCallout(null), CALLOUT_MS);
-    }
+    };
+    const words = say as Omit<Callout, 'id'> | null;
+    if (words) show(words);
+    // Doubles are only known once the dice stop, so shout it as they land.
+    else if (doubles) setTimeout(() => show({ text: TEXT.callout.doubles, tone: 'gold' }), UI.diceRollMs + 200);
   }, [revealed, g, wrap, me]);
   return { bursts, callout };
 }
