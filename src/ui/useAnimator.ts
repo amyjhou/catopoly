@@ -95,7 +95,7 @@ export function useAnimator(g: GameState): Animation {
           const n = (e.to - e.from + size) % size;
           for (let k = 1; k <= n; k++) queue.current.push({ kind: 'move', player: e.player, to: (e.from + k) % size, ms: UI.tokenHopMs, sound: true, n: k });
         }
-        queue.current.push({ kind: 'hold', ms: UI.afterLandMs }, { kind: 'reveal', seq: l.id, event: e });
+        queue.current.push({ kind: 'reveal', seq: l.id, event: e }, { kind: 'hold', ms: UI.afterLandMs });
       } else if (e?.kind === 'card') {
         queue.current.push({ kind: 'reveal', seq: l.id, event: e }, { kind: 'hold', ms: UI.cardPauseMs });
       } else {

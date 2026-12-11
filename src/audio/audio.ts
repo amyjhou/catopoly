@@ -115,7 +115,7 @@ function noise(at: number, dur: number, opts: { vol?: number; freq?: number; q?:
 
 export type Sfx =
   | 'tap' | 'dice' | 'land' | 'step' | 'coin' | 'pay' | 'ouch' | 'buy' | 'card' | 'splash' | 'meow'
-  | 'turn' | 'build' | 'castle' | 'jackpot' | 'doubles' | 'win' | 'pop' | 'error' | 'whoosh' | 'impact';
+  | 'turn' | 'build' | 'castle' | 'jackpot' | 'doubles' | 'win' | 'pop' | 'error' | 'whoosh' | 'impact' | 'tick' | 'clink';
 
 /** A cheerful scale the walking steps climb, so a long move rises in pitch. */
 const STEP_SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
@@ -192,6 +192,18 @@ export function play(name: Sfx, n = 0) {
       tone(392, t, 0.08, { vol: 0.15, type: 'square' });
       tone(523, t + 0.09, 0.2, { vol: 0.12, type: 'triangle' });
       break;
+    case 'tick': {
+      // A tiny click that climbs as cash counts.
+      const f = mtof(79 + STEP_SCALE[Math.min(n, STEP_SCALE.length - 1)]);
+      tone(f, t, 0.045, { vol: 0.06, type: 'square' });
+      break;
+    }
+    case 'clink': {
+      const f = mtof(84 + STEP_SCALE[Math.min(n, STEP_SCALE.length - 1)]);
+      tone(f, t, 0.09, { vol: 0.07 });
+      tone(f * 1.5, t + 0.01, 0.06, { vol: 0.03 });
+      break;
+    }
     case 'whoosh':
       noise(t, 0.4, { freq: 300, sweepTo: 5000, q: 1.2, vol: 0.3 });
       break;

@@ -2182,3 +2182,153 @@ textarea {
     text-align: center;
   }
 }
+
+/* ---------- More particles ---------- */
+/* Coins arcing from payer to payee. */
+.coin-fly {
+  position: absolute;
+  width: 3.4cqw;
+  height: 3.4cqw;
+  margin: -1.7cqw 0 0 -1.7cqw;
+  opacity: 0;
+  animation-name: coinFly;
+  animation-fill-mode: both;
+  animation-timing-function: linear;
+}
+.coin-fly .icon {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 1px rgba(74, 52, 38, 0.35));
+  animation: coinSpin 0.3s linear infinite;
+}
+@keyframes coinFly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(calc(var(--fx) * 0.5), calc(var(--fy) * 0.5 + var(--arc))) scale(1.25);
+  }
+  92% {
+    opacity: 1;
+    transform: translate(var(--fx), var(--fy)) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--fx), var(--fy)) scale(0.4);
+  }
+}
+@keyframes coinSpin {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.25);
+  }
+}
+/* Soft dust where a cat lands. */
+.bit.dust {
+  left: -1.4cqw;
+  top: -1.4cqw;
+  width: 2.8cqw;
+  height: 2.8cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 240, 0.95), rgba(230, 214, 190, 0.6) 60%, transparent 70%);
+  animation: dust 0.6s ease-out forwards;
+}
+@keyframes dust {
+  0% {
+    opacity: 0.9;
+    transform: translate(0, 0) scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) * 0.3 + 1.5cqw)) scale(1.4);
+  }
+}
+/* Specks of light drifting over the board. */
+.motes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+.motes span {
+  position: absolute;
+  bottom: -2cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 190, 0.9), rgba(255, 210, 140, 0) 70%);
+  opacity: 0;
+  animation-name: mote;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+@keyframes mote {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  20%,
+  70% {
+    opacity: 0.8;
+  }
+  50% {
+    transform: translate(var(--sway), -55cqw) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -105cqw) scale(0.6);
+  }
+}
+/* Spaces squish when tapped. */
+.tile {
+  transition: background 0.2s, transform 0.15s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.tile:active {
+  transform: scale(0.9);
+}
+/* Sparks and shards that blast out from the impact in a big scene. */
+.cs-sparks {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.cs-spark,
+.cs-shard {
+  position: absolute;
+  opacity: 0;
+  animation: csSpark 0.9s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+}
+.cs-spark {
+  width: 6vmin;
+  height: 6vmin;
+  margin: -3vmin 0 0 -3vmin;
+}
+.cs-shard {
+  width: 2.2vmin;
+  height: 14vmin;
+  margin: -7vmin 0 0 -1.1vmin;
+  border-radius: 2vmin;
+  background: linear-gradient(white, var(--pc));
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+}
+@keyframes csSpark {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(calc(var(--sr) + 90deg)) scale(0.4);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) rotate(calc(var(--sr) + 90deg)) scale(1);
+  }
+}

@@ -48,7 +48,7 @@ export function Game() {
   useGameSounds(g, snap.me, anim.revealed);
   const { card, dismiss: dismissCard } = useCardReveal(g, anim.revealed);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const { bursts, callout } = useJuice(g, anim.revealed, wrapRef, snap.me);
+  const { bursts, callout, flights } = useJuice(g, anim.revealed, wrapRef, snap.me);
   const { scene, skip: skipScene } = useCutscene(g, anim.revealed);
   // Money, bath bubbles and the Catnip Patch as of where the animation has got to.
   const shown: GameState = { ...g, players: anim.view.players, pot: anim.view.pot };
@@ -61,7 +61,8 @@ export function Game() {
       <TopBar g={g} snap={snap} onMenu={() => setSheet('menu')} onSound={() => setSheet('sound')} />
       <div className="board-wrap" ref={wrapRef}>
         <Board game={shown} positions={anim.positions} onTile={setTile} highlight={tile} landed={landed} center={<Center snap={snap} anim={anim} onShowTile={setTile} />} />
-        <Bursts bursts={bursts} />
+        <Bursts bursts={bursts} flights={flights} />
+        <Motes />
         <CalloutText callout={callout} />
         {card && <CardReveal g={g} deck={card.deck} index={card.card} player={getPlayer(g, card.player)!} onClose={dismissCard} />}
       </div>
@@ -279,7 +280,7 @@ function Players({ g, snap }: { g: GameState; snap: Snapshot }) {
               </div>
             </div>
             <div className="player-cash">
-              <Cash value={p.cash} />
+              <Cash value={p.cash} ticks={snap.me.includes(p.id)} />
               <span className="muted small">{propsOf(g, p.id).length} <Icon name="cat" size={12} /></span>
             </div>
             {emote && (
@@ -295,7 +296,8 @@ function Players({ g, snap }: { g: GameState; snap: Snapshot }) {
 }
 
 /** A player's cash that counts to each new amount, with a +$ or -$ that floats up. */
-function Cash({ value }: { value: number }) {
+/** ticks: count up with little rising clicks (for your own cash). */
+function Cash({ value, ticks = false }: { value: number; ticks?: boolean }) {
   const [shown, setShown] = useState(value);
   const [floats, setFloats] = useState<{ id: number; delta: number }[]>([]);
   const prev = useRef(value);
@@ -325,8 +327,11 @@ function Cash({ value }: { value: number }) {
     const start = performance.now();
     const startVal = shownRef.current;
     let raf = 0;
+    let clicks = 0;
+    const totalClicks = ticks && Math.abs(delta) >= 20 ? Math.min(9, 3 + Math.round(Math.abs(delta) / 150)) : 0;
     const step = (now: number) => {
       const k = Math.min(1, (now - start) / UI.cashCountMs);
+      while (clicks < totalClicks && k >= clicks / totalClicks) play('tick', delta > 0 ? clicks++ : totalClicks - 1 - clicks++);
       const v = Math.round(startVal + (value - startVal) * (1 - (1 - k) ** 3));
       shownRef.current = v;
       setShown(v);
@@ -334,7 +339,7 @@ function Cash({ value }: { value: number }) {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [value]);
+  }, [value, ticks]);
   return (
     <>
       <strong ref={numRef} className="cash-num">{money(shown)}</strong>
@@ -562,6 +567,24 @@ function Confetti() {
           width: k % 3 ? 8 : 6,
           height: k % 3 ? 14 : 6,
           borderRadius: k % 3 ? 2 : 6,
+        } as CSSProperties;
+        return <span key={k} style={style} />;
+      })}
+    </div>
+  );
+}
+
+/** Soft specks of light drifting up over the board, always there, never in the way. */
+function Motes() {
+  return (
+    <div className="motes" aria-hidden="true">
+      {Array.from({ length: 14 }, (_, k) => {
+        const style = {
+          left: `${(k * 53 + 7) % 100}%`,
+          animationDelay: `${-((k * 1.7) % 12)}s`,
+          animationDuration: `${9 + ((k * 7) % 6)}s`,
+          '--sway': `${((k * 31) % 9) - 4}cqw`,
+          width: `${0.6 + (k % 3) * 0.35}cqw`,
         } as CSSProperties;
         return <span key={k} style={style} />;
       })}

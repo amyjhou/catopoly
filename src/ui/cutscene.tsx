@@ -79,6 +79,23 @@ export function Cutscene({ scene, onSkip }: { scene: Scene | null; onSkip: () =>
           </div>
         </div>
       </div>
+      <div className="cs-sparks">
+        {Array.from({ length: 22 }, (_, k) => {
+          const angle = (k / 22) * Math.PI * 2 + (scene.id % 5) * 0.3;
+          const reach = 32 + ((k * 29) % 20);
+          const s = {
+            '--sx': `${(Math.cos(angle) * reach).toFixed(1)}vmax`,
+            '--sy': `${(Math.sin(angle) * reach).toFixed(1)}vmax`,
+            '--sr': `${(angle * 180) / Math.PI}deg`,
+            animationDelay: `${UI.sceneImpactMs + (k % 3) * 40}ms`,
+          } as CSSProperties;
+          return k % 2 ? <span key={k} className="cs-shard" style={s} /> : (
+            <span key={k} className="cs-spark" style={s}>
+              <Icon name={k % 4 ? 'sparkles' : scene.icon} size="100%" />
+            </span>
+          );
+        })}
+      </div>
       <div className="cs-flash" />
     </div>
   );
