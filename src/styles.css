@@ -1131,8 +1131,11 @@ textarea {
   flex-wrap: wrap;
   align-items: center;
 }
+.pot,
 .player-cash {
   position: relative;
+}
+.player-cash {
   text-align: right;
   display: flex;
   flex-direction: column;

@@ -215,7 +215,8 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
       <div className={`pot ${g.phase === 'buy' && myTurn ? 'hide-short' : ''}`} title={TEXT.game.potHint}>
         <Icon name="herb" size={20} />
         <span>
-          {TEXT.game.pot}: <strong>{money(g.pot)}</strong>
+          {/* As of where the animation has got to, so it fills up once the token lands. */}
+          {TEXT.game.pot}: <Cash value={anim.view.pot} />
         </span>
       </div>
       <div className="center-controls">{controls}</div>
