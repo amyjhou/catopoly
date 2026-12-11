@@ -1919,8 +1919,8 @@ textarea {
   0% {
     opacity: 0;
   }
-  6%,
-  82% {
+  4%,
+  88% {
     opacity: 1;
   }
   100% {
@@ -1943,22 +1943,22 @@ textarea {
 }
 @keyframes csShake {
   0%,
-  24.9% {
+  17.2% {
     transform: none;
   }
-  25.5% {
+  17.4% {
     transform: translate(-14px, 9px) rotate(-1deg);
   }
-  27.5% {
+  18.6% {
     transform: translate(14px, -10px) rotate(1deg);
   }
-  29.5% {
+  19.8% {
     transform: translate(-9px, 5px);
   }
-  31.5% {
+  21% {
     transform: translate(6px, -3px);
   }
-  34%,
+  23%,
   100% {
     transform: none;
   }
@@ -1992,15 +1992,17 @@ textarea {
   0% {
     transform: translateX(-120%) rotateY(55deg);
   }
-  20% {
+  13% {
     transform: translateX(3%) rotateY(-4deg);
   }
-  27%,
-  82% {
+  18% {
     transform: none;
   }
+  86% {
+    transform: scale(1.05);
+  }
   100% {
-    transform: translateX(120%) rotateY(-40deg);
+    transform: translateX(120%) rotateY(-40deg) scale(1.05);
     opacity: 0;
   }
 }
@@ -2022,17 +2024,17 @@ textarea {
     transform: translateZ(-1400px) rotateY(900deg) rotateZ(-30deg);
     opacity: 0;
   }
-  8% {
+  5% {
     opacity: 1;
   }
-  24% {
+  16% {
     transform: translateZ(120px) rotateY(0) rotateZ(6deg) scale(1.15);
   }
-  32% {
+  22% {
     transform: translateZ(0) rotateZ(-3deg) scale(1);
   }
-  80% {
-    transform: translateZ(30px) rotateZ(2deg) scale(1.05);
+  86% {
+    transform: translateZ(40px) rotateZ(3deg) scale(1.06);
   }
   100% {
     transform: translateZ(300px) rotateY(-80deg) scale(1.2);
@@ -2059,20 +2061,23 @@ textarea {
 }
 @keyframes csTitle {
   0%,
-  23% {
+  16% {
     transform: scale(3.4) rotate(-8deg);
     opacity: 0;
   }
-  25% {
+  17.3% {
     transform: scale(0.88) rotate(-2deg);
     opacity: 1;
   }
-  29% {
+  20% {
     transform: scale(1.1) rotate(-4deg);
   }
-  35%,
-  80% {
+  24% {
     transform: scale(1) rotate(-3deg);
+    opacity: 1;
+  }
+  86% {
+    transform: scale(1.04) rotate(-3deg);
     opacity: 1;
   }
   100% {
@@ -2094,12 +2099,12 @@ textarea {
 }
 @keyframes csSub {
   0%,
-  30% {
+  21% {
     transform: translateY(60%);
     opacity: 0;
   }
-  40%,
-  80% {
+  28%,
+  86% {
     transform: none;
     opacity: 1;
   }
@@ -2117,7 +2122,7 @@ textarea {
   0% {
     opacity: 0.95;
   }
-  7%,
+  5%,
   100% {
     opacity: 0;
   }
@@ -2133,16 +2138,17 @@ textarea {
   0% {
     opacity: 0;
   }
-  25% {
+  17.3% {
     opacity: 1;
   }
-  29% {
+  20% {
     opacity: 0;
   }
-  31% {
+  21.5% {
     opacity: 1;
   }
-  33% {
+  23%,
+  100% {
     opacity: 0;
   }
 }

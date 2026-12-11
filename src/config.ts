@@ -595,8 +595,8 @@ export const UI = {
   /** How long the card stays on screen (keep close to cardPauseMs). */
   cardShowMs: 2100,
   /** Full-screen scene for the biggest plays: how long it lasts, and when the impact frame hits (ms). */
-  sceneMs: 1700,
-  sceneImpactMs: 430,
+  sceneMs: 2600,
+  sceneImpactMs: 450,
   /** A single payment at least this big gets a scene. */
   bigHitAt: 500,
   /** Recent happenings shown in the middle of the board. */
