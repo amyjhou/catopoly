@@ -525,25 +525,63 @@ export const AI = {
   names: ['Whiskers', 'Mochi', 'Biscuit', 'Pumpkin', 'Noodle', 'Pepper', 'Tofu', 'Clementine'],
   /** Delay before each AI move, so people can follow along (ms). */
   thinkMs: { easy: 1100, normal: 1100, hard: 1100 } as Record<Difficulty, number>,
-  /** Cash an AI tries to keep on hand. */
-  reserve: { easy: 300, normal: 150, hard: 100 } as Record<Difficulty, number>,
-  /** Chance an easy AI makes a random choice instead of a sensible one. */
-  easyRandomness: 0.35,
-  /** Chance an easy AI simply skips a purchase it could afford. */
-  easySkipBuy: 0.35,
-  /** How far above list price each AI will bid in an auction (x price). */
-  bidCeiling: { easy: 0.8, normal: 1.0, hard: 1.2 } as Record<Difficulty, number>,
-  /** Sealed bids are shaded below value: [base, random spread] multiplier. */
-  bidShade: { easy: [0.3, 0.5], normal: [0.75, 0.15], hard: [0.5, 0.15] } as Record<Difficulty, [number, number]>,
-  /** Value boost for a property that completes or blocks a set. */
-  setBonus: { easy: 1.0, normal: 1.5, hard: 2.0 } as Record<Difficulty, number>,
-  /** Whether this level proposes trades, and how often it may (turns). */
-  tradeEvery: { easy: 0, normal: 6, hard: 3 } as Record<Difficulty, number>,
-  /** Cash offered for the last piece of a set, as a multiple of its price. */
-  tradeOffer: { easy: 0, normal: 1.9, hard: 1.5 } as Record<Difficulty, number>,
-  /** Max beds per property this level tries to build to. */
-  buildTarget: { easy: 2, normal: 3, hard: 5 } as Record<Difficulty, number>,
-  /** Rounds into the game after which hard AI prefers to stay in the tub. */
+
+  /**
+   * Skill runs from 0 (a kitten) to 1 (the best this AI can do). Every AI number below
+   * is a [at skill 0, at skill 1] pair, blended by skill. Style dials (0-100, 50 = normal)
+   * then nudge caution, building, trading and bidding.
+   */
+  presetSkill: { easy: 0.1, normal: 0.3, hard: 1 } as Record<Difficulty, number>,
+  /**
+   * Measured Elo at each skill, from two-cat AI games of up to 150 rounds (bun scripts/elo.ts),
+   * with Normal pinned at 1200. A 100-point gap means the stronger cat wins about 64 games in
+   * 100. The dice matter a lot: most of the gain comes from building sets up to three beds,
+   * and the top of the scale is fairly flat.
+   */
+  eloTable: [
+    [0, 1027],
+    [0.1, 1040],
+    [0.2, 1189],
+    [0.4, 1210],
+    [0.55, 1245],
+    [0.75, 1252],
+    [1, 1255],
+  ] as [number, number][],
+  eloStep: 25,
+  /** Chance of a careless move (buying, bidding, building at random). */
+  mistakes: [0.5, 0],
+  /** How far off its sense of what a cat is worth can be (x value, either way). */
+  valueNoise: [0.3, 0.03],
+  /** Chance it skips a cat it could afford. */
+  skipBuy: [0.4, 0],
+  /** Extra value for a cat that finishes (or blocks) a set, as x price. */
+  setBonus: [0.8, 2.2],
+  /** Least it must come out ahead before it takes a trade (treats). */
+  tradeMargin: [10, 80],
+  /** Rounds between its own trade offers (at trading 50). Below minTradeSkill it never offers. */
+  tradeEvery: [14, 2],
+  minTradeSkill: 0.05,
+  /** Cash offered for the last cat of a set, x its price (at trading 50). */
+  tradeOffer: [2, 1.5],
+  /** Only skilled cats add one of their own spare cats to sweeten an offer. */
+  sweetenSkill: 0.7,
+  /** Cash kept on hand no matter what (at caution 50). */
+  reserve: [150, 110],
+  /** Share of the worst visit fee on the board it keeps on hand (at caution 50). */
+  dangerShare: [0.5, 0.4],
+  /** Worst visit fee it worries about. */
+  dangerCap: 1000,
+  /** Highest bid as x list price (at bidding 50), and how much it shades below its value. */
+  bidCeiling: [0.75, 1.2],
+  bidShade: [0.6, 0.2] as [number, number],
+  /** Beds per cat it builds up to (at building 50; 5 = a castle). */
+  buildTarget: [2, 5],
+  /** Most beds it adds in one turn (at building 50). */
+  buildsPerTurn: [1, 3],
+  /** It always pays its way out of the bath early from this skill (less often below), and from
+   *  tubCampSkill late in the game camps there once others have built. */
+  tubSkill: 0.5,
+  tubCampSkill: 0.8,
   tubCampAfterRound: 14,
 };
 
@@ -671,6 +709,21 @@ export const TEXT = {
       normal: 'House cat. Plays sensibly.',
       hard: 'Alley boss. Trades hard and builds fast.',
     } as Record<Difficulty, string>,
+    custom: 'Custom',
+    customHint: 'Tuned by hand.',
+    elo: (n: number) => `Elo ${n}`,
+    tune: 'Tune',
+    tuneTitle: (name: string) => `Tune ${name}`,
+    tuneIntro: 'Elo sets how well it plays. Normal is 1200, and 100 points more wins about 64 games in 100. The dice still decide a lot.',
+    eloLabel: 'Strength (Elo)',
+    styles: {
+      caution: { label: 'Caution', low: 'Spends freely', high: 'Keeps plenty of cash' },
+      building: { label: 'Building', low: 'Builds slowly', high: 'Builds tall and fast' },
+      trading: { label: 'Trading', low: 'Never offers trades', high: 'Offers trades often' },
+      bidding: { label: 'Bidding', low: 'Bids low', high: 'Bids high' },
+    },
+    tuneReset: 'Back to Normal',
+    tuneDone: 'Done',
     options: 'Options',
     startingCash: 'Starting cash',
     quickDeal: 'Quick start',
@@ -862,6 +915,7 @@ export const TEXT = {
     decline: 'Decline',
     pending: (name: string) => `Waiting for ${name} to answer…`,
     withdraw: 'Withdraw offer',
+    onYourTurn: 'You can offer trades on your turn.',
     empty: 'Pick at least one thing to trade.',
     noBuildings: 'Cats with beds can\'t be traded. Sell the beds first.',
     theyGive: 'They give',
@@ -951,6 +1005,8 @@ export const TEXT = {
       { h: 'Cat beds and castles', p: 'Own a whole color set to add cat beds, building evenly. Four beds can become a cat castle. Tap any of your cats to build.' },
       { h: 'Bath Time', p: 'Land on Into the Tub!, draw a splash card, or roll doubles three times and you fall in. Roll doubles, pay, or use a skip card to get out. You still collect fees while soaking.' },
       { h: 'Catnip Patch', p: 'Vet Visits, the Dog Next Door, tub fees and card payments all go into the Catnip Patch in the middle. Land on it to collect everything.' },
+      { h: 'Trading', p: 'On your turn, tap Trade to offer cats, treats or skip cards to another player. One offer can be open at a time, and an offer nobody has answered lapses when your turn ends.' },
+      { h: 'AI cats', p: 'Each AI cat has an Elo rating: higher plays better. Pick Easy, Normal or Hard, or set the rating yourself and tune how careful it is with cash, how hard it builds, how much it trades and how high it bids.' },
       { h: 'Cash trouble', p: 'If you owe more than you have, sell beds or mortgage cats. With Treat Scramble on, the game does this for you, least useful first. If you still can\'t pay, you\'re out.' },
       { h: 'Big Cat Mansion', p: 'The giant board has two more color sets, two Cat Flaps that pop you out on the far side, a Purrthday Party where everyone gives you treats, Treat Jars, Dinner Time (pay for each cat you own) and a Yarn Ball that sends you chasing a few more spaces.' },
       { h: 'Fairer play', p: 'Fair Fur prices even out what each color set earns. Soft Paws makes visit fees depend more on whole sets and less on beds. Kibble Dividends pay you a little for every cat you own each time you pass Zoomies!.' },
@@ -988,7 +1044,7 @@ export const TEXT = {
     seatName: (n: number) => `Name of player ${n}`,
   },
   misc: {
-    aiBadge: (d: string) => `AI · ${d}`,
+    aiBadge: (elo: number) => `AI · ${elo}`,
     yourSeat: '(you)',
     vs: 'vs',
     cardFrom: (deck: string) => deck,

@@ -268,6 +268,7 @@ export function createGame(seats: SeatConfig[], settings: GameSettings, seed = (
       color: PLAYER_COLORS[i % PLAYER_COLORS.length],
       kind: seat.kind,
       difficulty: seat.difficulty,
+      ...(seat.kind === 'ai' && seat.ai ? { ai: { ...seat.ai } } : {}),
       cash: settings.startingCash,
       pos: START_INDEX,
       inTub: false,
@@ -425,6 +426,8 @@ export function applyAction(prev: GameState, actorId: string, action: Action): A
     }
     case 'proposeTrade': {
       if (s.trade || s.phase === 'auction') return fail();
+      // Offers are made on your own turn only.
+      if (!isTurn) return fail(TEXT.trade.onYourTurn);
       const t: Trade = { ...action.trade, id: ++s.tradeSeq, from: actorId };
       const err = validateTrade(s, t);
       if (err) return fail(err);
@@ -830,6 +833,8 @@ function resolveAuction(s: GameState) {
 }
 
 function advanceTurn(s: GameState) {
+  // An offer still waiting when its turn ends lapses.
+  s.trade = null;
   s.doublesCount = 0;
   s.extraRoll = false;
   const n = s.players.length;

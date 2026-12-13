@@ -5,7 +5,7 @@ A cozy cat-themed property trading board game for two to eight players. Play onl
 ## Play
 
 - **Online:** one person taps **Play online → Start a room** and sends the link or 5-letter code. The other taps the link (or **Join a room** and types the code). If a network blocks the room code, use **Use invite codes instead** and swap the two codes by text message.
-- **On this device:** play against AI cats (Easy, Normal or Hard), or add more people and pass the phone around. Up to eight players: everyone picks their own cat, AI cats can be renamed and given any cat, and the arrows on each row set the turn order (choose **Who goes first: Top of the list** to start at the top).
+- **On this device:** play against AI cats (Easy, Normal or Hard, or **Tune** one to set its Elo rating and how cautious it is, how fast it builds, how often it trades and how high it bids), or add more people and pass the phone around. Up to eight players: everyone picks their own cat, AI cats can be renamed and given any cat, and the arrows on each row set the turn order (choose **Who goes first: Top of the list** to start at the top).
 - Games save automatically. Close the app and tap **Resume game** to continue; the guest rejoins the same room.
 
 ## Rules in a nutshell
@@ -28,10 +28,11 @@ bun run dev        # local dev server
 bun run test       # rules engine + AI simulation tests
 bun run build      # production build in dist/
 bun scripts/balance.ts --games 1000     # regenerate the Fair Fur visit fees
+bun scripts/elo.ts --games 200 --rounds 150   # re-measure the AI Elo scale (copy into AI.eloTable)
 bun scripts/houserules.ts --games 150   # compare game length with each option
 ```
 
-**Every string and tunable number lives in [`src/config.ts`](src/config.ts)**: board spaces, prices, rents, card text, AI difficulty settings, UI wording, timings and audio settings.
+**Every string and tunable number lives in [`src/config.ts`](src/config.ts)**: board spaces, prices, rents, card text, AI strength and Elo settings, UI wording, timings and audio settings.
 
 Code map:
 

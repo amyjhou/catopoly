@@ -2459,3 +2459,37 @@ textarea {
     transform: translate(var(--sx), var(--sy)) rotate(calc(var(--sr) + 90deg)) scale(1);
   }
 }
+
+/* ---------- AI tuning ---------- */
+
+.ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.tune-btn {
+  margin-top: 0.3rem;
+  min-height: 44px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 12px;
+  border: 2px solid var(--cream-2);
+  background: white;
+  font-size: 0.9rem;
+}
+.tune-btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.slider.tune > span:first-child {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+}
+.tune-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: -0.3rem;
+}

@@ -1,7 +1,7 @@
 import { AI, APP, RULES, TEXT, TOKENS, UI, type Difficulty } from '../config';
-import { aiAction, aiPlayersWithWork, newMemo, type AiMemo } from '../engine/ai';
+import { aiAction, aiPlayersWithWork, difficultyForElo, matchingPreset, newMemo, presetProfile, type AiMemo } from '../engine/ai';
 import { applyAction, createGame, currentPlayer, getPlayer } from '../engine/game';
-import type { Action, GameSettings, GameState, SeatConfig } from '../engine/types';
+import type { Action, AiProfile, GameSettings, GameState, SeatConfig } from '../engine/types';
 import { animationMs } from '../ui/useAnimator';
 import { ManualLinks, makeRoomCode, roomTransport, type Transport } from './transport';
 
@@ -222,7 +222,7 @@ class Session {
     const usedTokens = new Set(existing.map((s) => s.token));
     const name = AI.names.find((n) => !usedNames.has(n)) ?? `Cat ${existing.length + 1}`;
     const token = freeToken(usedTokens);
-    return { id: `ai-${rid()}`, name, token, kind: 'ai', difficulty };
+    return { id: `ai-${rid()}`, name, token, kind: 'ai', difficulty, ai: presetProfile(difficulty) };
   }
 
   addAi() {
@@ -237,7 +237,8 @@ class Session {
     const used = new Set(seats.map((s) => s.name));
     let n = seats.length + 1;
     while (used.has(TEXT.setup.playerName(n))) n++;
-    const seat = { ...this.makeAiSeat(seats), id: `local-${rid()}`, kind: 'human' as const, name: TEXT.setup.playerName(n) };
+    const { ai: _ai, ...base } = this.makeAiSeat(seats);
+    const seat: SeatConfig = { ...base, id: `local-${rid()}`, kind: 'human', name: TEXT.setup.playerName(n) };
     this.setLobby({ ...this.snap.lobby, seats: [...seats, seat] });
     this.set({ me: [...this.snap.me, seat.id] });
   }
@@ -260,6 +261,16 @@ class Session {
 
   updateSeat(id: string, patch: Partial<SeatConfig>) {
     this.setLobby({ ...this.snap.lobby, seats: this.snap.lobby.seats.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+  }
+
+  /** Give an AI seat one of the Easy / Normal / Hard presets. */
+  setAiPreset(id: string, difficulty: Difficulty) {
+    this.updateSeat(id, { difficulty, ai: presetProfile(difficulty) });
+  }
+
+  /** Tune an AI seat by hand. Its think time follows the nearest preset. */
+  setAiProfile(id: string, ai: AiProfile) {
+    this.updateSeat(id, { ai, difficulty: matchingPreset(ai) ?? difficultyForElo(ai.elo) });
   }
 
   setSettings(patch: Partial<GameSettings>) {

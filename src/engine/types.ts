@@ -2,6 +2,19 @@ import type { BoardId, DeckId, Difficulty } from '../config';
 
 export type PlayerKind = 'human' | 'ai';
 
+/** How an AI cat plays: an Elo rating for how well, and four 0-100 style dials for how. */
+export interface AiProfile {
+  elo: number;
+  /** Cash it keeps on hand before buying or building. 50 = normal. */
+  caution: number;
+  /** How many beds it aims for and how fast it builds. 50 = normal. */
+  building: number;
+  /** How often it offers trades and how much it pays to finish a set. 0 = never trades. */
+  trading: number;
+  /** How high it bids in auctions. 50 = normal. */
+  bidding: number;
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -9,6 +22,8 @@ export interface Player {
   color: string;
   kind: PlayerKind;
   difficulty: Difficulty;
+  /** AI settings. Missing (older games) = the difficulty's preset. */
+  ai?: AiProfile;
   cash: number;
   pos: number;
   inTub: boolean;
@@ -141,4 +156,5 @@ export interface SeatConfig {
   token: string;
   kind: PlayerKind;
   difficulty: Difficulty;
+  ai?: AiProfile;
 }

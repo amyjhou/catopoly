@@ -83,13 +83,13 @@ describe('engine', () => {
 
   it('hard beats easy most of the time', () => {
     let hard = 0;
-    for (let seed = 1; seed <= 150; seed++) {
-      const { s } = playOut(seed % 2 ? ['hard', 'easy'] : ['easy', 'hard'], seed, 60);
+    for (let seed = 1; seed <= 120; seed++) {
+      const { s } = playOut(seed % 2 ? ['hard', 'easy'] : ['easy', 'hard'], seed, 150);
       const w = s.players.find((p) => p.id === s.winner);
       if (w?.difficulty === 'hard') hard++;
     }
-    expect(hard).toBeGreaterThan(80);
-  }, 60000);
+    expect(hard).toBeGreaterThan(75);
+  }, 120000);
 
   it('skip house rule leaves the cat unowned without an auction', () => {
     let s = createGame(seats(['normal', 'normal']), { startingCash: 1500, quickDeal: 0, roundLimit: 0, declineMode: 'skip' }, 3);

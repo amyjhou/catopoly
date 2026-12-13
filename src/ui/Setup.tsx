@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AI, APP, KIBBLE, PLAYER_COLORS, RULES, TEXT, money, type BoardId } from '../config';
-import type { SeatConfig } from '../engine/types';
+import { eloRange, matchingPreset, profileOf, presetProfile } from '../engine/ai';
+import type { AiProfile, SeatConfig } from '../engine/types';
 import { session } from '../net/session';
 import { Button, Icon, Sheet, TokenPicker, copyText, useSession } from './common';
 import { ManualHost } from './Manual';
@@ -17,6 +18,8 @@ export function Setup() {
   const [showManual, setShowManual] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
   const pickingSeat = lobby.seats.find((s) => s.id === picking) ?? null;
+  const [tuning, setTuning] = useState<string | null>(null);
+  const tuningSeat = lobby.seats.find((s) => s.id === tuning && s.kind === 'ai') ?? null;
   // Who can change a seat's name and cat here: on this device, everyone; as host, yourself and the AI cats.
   const canEditSeat = (seat: SeatConfig) => !isGuest && (role === 'local' || seat.id === profile.pid || seat.kind === 'ai');
   const editSeat = (seat: SeatConfig, patch: Partial<SeatConfig>) => {
@@ -111,7 +114,7 @@ export function Setup() {
                   </div>
                   <div className="muted small">
                     {seat.kind === 'ai'
-                      ? TEXT.setup.difficultyHints[seat.difficulty]
+                      ? aiSummary(seat)
                       : role !== 'local' && seat.id !== profile.pid
                         ? online[seat.id]
                           ? TEXT.setup.online
@@ -119,12 +122,20 @@ export function Setup() {
                         : TEXT.setup.human}
                   </div>
                   {seat.kind === 'ai' && canEdit && (
-                    <div className="segmented" role="radiogroup" aria-label={TEXT.setup.difficulty}>
-                      {AI.difficulties.map((d) => (
-                        <button key={d} role="radio" aria-checked={seat.difficulty === d} className={seat.difficulty === d ? 'on' : ''} onClick={() => session.updateSeat(seat.id, { difficulty: d })}>
-                          {TEXT.setup.difficultyNames[d]}
-                        </button>
-                      ))}
+                    <div className="ai-row">
+                      <div className="segmented" role="radiogroup" aria-label={TEXT.setup.difficulty}>
+                        {AI.difficulties.map((d) => {
+                          const on = matchingPreset(profileOf(seat)) === d;
+                          return (
+                            <button key={d} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => session.setAiPreset(seat.id, d)}>
+                              {TEXT.setup.difficultyNames[d]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button className={`tune-btn${matchingPreset(profileOf(seat)) ? '' : ' on'}`} onClick={() => setTuning(seat.id)}>
+                        {TEXT.setup.tune}
+                      </button>
                     </div>
                   )}
                 </div>
@@ -221,6 +232,8 @@ export function Setup() {
         </Sheet>
       )}
 
+      {tuningSeat && <TuneSheet seat={tuningSeat} onClose={() => setTuning(null)} />}
+
       <div className="sticky-cta">
         {isGuest ? (
           <p className="muted center">{TEXT.room.joined}</p>
@@ -263,5 +276,55 @@ function Toggle({ label, hint, value, onChange, disabled, onText = TEXT.setup.on
         ))}
       </div>
     </div>
+  );
+}
+
+/** One line under an AI seat: its preset or "Custom", and its Elo. */
+function aiSummary(seat: SeatConfig): string {
+  const prof = profileOf(seat);
+  const preset = matchingPreset(prof);
+  return `${preset ? TEXT.setup.difficultyHints[preset] : TEXT.setup.customHint} ${TEXT.setup.elo(prof.elo)}.`;
+}
+
+const STYLE_KEYS = ['caution', 'building', 'trading', 'bidding'] as const;
+
+/** Strength and play style for one AI cat. */
+function TuneSheet({ seat, onClose }: { seat: SeatConfig; onClose: () => void }) {
+  const prof = profileOf(seat);
+  const [lo, hi] = eloRange();
+  const set = (patch: Partial<AiProfile>) => session.setAiProfile(seat.id, { ...prof, ...patch });
+  return (
+    <Sheet title={TEXT.setup.tuneTitle(seat.name)} onClose={onClose}>
+      <p className="muted small">{TEXT.setup.tuneIntro}</p>
+      <label className="slider tune">
+        <span>
+          {TEXT.setup.eloLabel} <strong>{prof.elo}</strong>
+        </span>
+        <input type="range" min={lo} max={hi} step={AI.eloStep} value={Math.min(hi, Math.max(lo, prof.elo))} onChange={(e) => set({ elo: +e.target.value })} />
+        <span className="tune-ends muted small">
+          <span>{TEXT.setup.difficultyNames.easy}</span>
+          <span>{TEXT.setup.difficultyNames.hard}</span>
+        </span>
+      </label>
+      {STYLE_KEYS.map((k) => {
+        const t = TEXT.setup.styles[k];
+        return (
+          <label key={k} className="slider tune">
+            <span>{t.label}</span>
+            <input type="range" min={0} max={100} step={10} value={prof[k]} onChange={(e) => set({ [k]: +e.target.value })} />
+            <span className="tune-ends muted small">
+              <span>{t.low}</span>
+              <span>{t.high}</span>
+            </span>
+          </label>
+        );
+      })}
+      <div className="row">
+        <Button kind="secondary" onClick={() => session.setAiProfile(seat.id, presetProfile('normal'))}>
+          {TEXT.setup.tuneReset}
+        </Button>
+        <Button onClick={onClose}>{TEXT.setup.tuneDone}</Button>
+      </div>
+    </Sheet>
   );
 }

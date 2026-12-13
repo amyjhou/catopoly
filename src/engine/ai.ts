@@ -19,25 +19,155 @@ import {
   spaceAt,
   unmortgageCost,
 } from './game';
-import type { Action, GameState, Player, Trade } from './types';
+import type { Action, AiProfile, GameState, Player, Trade } from './types';
 
 /** Per-AI scratch memory the host keeps between moves (not part of game state). */
 export interface AiMemo {
   proposedAt: Record<string, number>; // key `${pid}:${space}` -> round
   turnKey: string;
   tradedThisTurn: boolean;
+  /** Beds added this turn. */
+  builds: number;
+  /** Round of its last own trade offer. */
+  lastOffer: number;
 }
 
-export const newMemo = (): AiMemo => ({ proposedAt: {}, turnKey: '', tradedThisTurn: false });
+export const newMemo = (): AiMemo => ({ proposedAt: {}, turnKey: '', tradedThisTurn: false, builds: 0, lastOffer: -99 });
 
 type Rand = () => number;
 
+// ---------------------------------------------------------------------------
+// Skill, Elo and style
+// ---------------------------------------------------------------------------
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const lerp = ([a, b]: readonly number[], t: number) => a + (b - a) * t;
+
+/** Elo for a skill level, from the measured table. */
+export function eloForSkill(t: number): number {
+  const tab = AI.eloTable;
+  t = clamp(t, tab[0][0], tab[tab.length - 1][0]);
+  for (let k = 1; k < tab.length; k++) {
+    const [t0, e0] = tab[k - 1];
+    const [t1, e1] = tab[k];
+    if (t <= t1) return e0 + ((e1 - e0) * (t - t0)) / (t1 - t0 || 1);
+  }
+  return tab[tab.length - 1][1];
+}
+
+/** Skill level for an Elo, from the measured table (clamped to its range). */
+export function skillForElo(elo: number): number {
+  const tab = AI.eloTable;
+  elo = clamp(elo, tab[0][1], tab[tab.length - 1][1]);
+  for (let k = 1; k < tab.length; k++) {
+    const [t0, e0] = tab[k - 1];
+    const [t1, e1] = tab[k];
+    if (elo <= e1) return t0 + ((t1 - t0) * (elo - e0)) / (e1 - e0 || 1);
+  }
+  return 1;
+}
+
+export const eloRange = (): [number, number] => {
+  const tab = AI.eloTable;
+  const step = AI.eloStep;
+  return [Math.floor(tab[0][1] / step) * step, Math.floor(tab[tab.length - 1][1] / step) * step];
+};
+
+const roundElo = (e: number) => Math.round(e / AI.eloStep) * AI.eloStep;
+
+/** The settings an Easy, Normal or Hard cat starts with. */
+export function presetProfile(d: Difficulty): AiProfile {
+  return { elo: roundElo(eloForSkill(AI.presetSkill[d])), caution: 50, building: 50, trading: 50, bidding: 50 };
+}
+
+/** The preset closest to an Elo (for labels and think time). */
+export function difficultyForElo(elo: number): Difficulty {
+  let best: Difficulty = 'normal';
+  let gap = Infinity;
+  for (const d of AI.difficulties) {
+    const g = Math.abs(presetProfile(d).elo - elo);
+    if (g < gap) [best, gap] = [d, g];
+  }
+  return best;
+}
+
+/** True when a profile is exactly a preset (so the UI can show Easy/Normal/Hard as picked). */
+export function matchingPreset(a: AiProfile): Difficulty | null {
+  for (const d of AI.difficulties) {
+    const p = presetProfile(d);
+    if (p.elo === a.elo && p.caution === a.caution && p.building === a.building && p.trading === a.trading && p.bidding === a.bidding) return d;
+  }
+  return null;
+}
+
+/** Everything the AI's choices depend on, worked out from its rating and style. */
+export interface AiParams {
+  skill: number;
+  mistakes: number;
+  valueNoise: number;
+  skipBuy: number;
+  setBonus: number;
+  tradeMargin: number;
+  tradeEvery: number; // 0 = never offers
+  tradeOffer: number;
+  sweeten: boolean;
+  reserve: number;
+  dangerShare: number;
+  bidCeiling: number;
+  buildTarget: number;
+  buildsPerTurn: number;
+  /** Chance it pays its way out of the bath early when it can spare it. */
+  payTub: number;
+  tubCamp: boolean;
+}
+
+export function paramsFor(profile: AiProfile): AiParams {
+  const t = skillForElo(profile.elo);
+  // Style dials: 0-100 with 50 normal, as a multiplier around 1.
+  const dial = (v: number, span: number) => 1 + ((clamp(v, 0, 100) - 50) / 50) * span;
+  const tradeEvery = profile.trading <= 0 || t < AI.minTradeSkill ? 0 : Math.max(1, Math.round(lerp(AI.tradeEvery, t) / dial(profile.trading, 0.6)));
+  return {
+    skill: t,
+    mistakes: lerp(AI.mistakes, t),
+    valueNoise: lerp(AI.valueNoise, t),
+    skipBuy: lerp(AI.skipBuy, t),
+    setBonus: lerp(AI.setBonus, t),
+    tradeMargin: lerp(AI.tradeMargin, t),
+    tradeEvery,
+    tradeOffer: lerp(AI.tradeOffer, t) * dial(profile.trading, 0.2),
+    sweeten: t >= AI.sweetenSkill,
+    reserve: lerp(AI.reserve, t) * dial(profile.caution, 0.9),
+    dangerShare: lerp(AI.dangerShare, t) * dial(profile.caution, 0.6),
+    bidCeiling: lerp(AI.bidCeiling, t) * dial(profile.bidding, 0.3),
+    buildTarget: clamp(Math.round(lerp(AI.buildTarget, t) * dial(profile.building, 0.4)), 1, RULES.maxBeds + 1),
+    buildsPerTurn: clamp(Math.round(lerp(AI.buildsPerTurn, t) * dial(profile.building, 0.6)), 1, 12),
+    payTub: clamp(t / AI.tubSkill, 0, 1),
+    tubCamp: t >= AI.tubCampSkill,
+  };
+}
+
+/** The profile a player plays with (older saved games only have a difficulty). */
+export const profileOf = (p: Pick<Player, 'difficulty' | 'ai'>): AiProfile => p.ai ?? presetProfile(p.difficulty);
+
+const paramCache = new Map<string, AiParams>();
+function paramsOf(p: Player): AiParams {
+  const prof = profileOf(p);
+  const key = `${prof.elo}|${prof.caution}|${prof.building}|${prof.trading}|${prof.bidding}`;
+  let v = paramCache.get(key);
+  if (!v) paramCache.set(key, (v = paramsFor(prof)));
+  return v;
+}
+
+// ---------------------------------------------------------------------------
+// Valuing things
+// ---------------------------------------------------------------------------
+
 /** How much a property is worth to `pid` if they held it. */
-export function propValue(s: GameState, space: number, pid: string, diff: Difficulty): number {
+export function propValue(s: GameState, space: number, pid: string, P: Pick<AiParams, 'setBonus'>): number {
   const price = priceOf(s, space);
   const peers = peerSpaces(s, space);
   const mineAfter = peers.filter((i) => i === space || own(s, i).owner === pid).length;
-  const bonus = AI.setBonus[diff];
+  const bonus = P.setBonus;
   const d = spaceAt(s, space);
   if (d.kind === 'cat') {
     if (mineAfter === peers.length) return price * (1 + bonus);
@@ -51,32 +181,40 @@ export function propValue(s: GameState, space: number, pid: string, diff: Diffic
 }
 
 /** Penalty for handing `space` to `toPid` (does it finish their set?). */
-function giftCost(s: GameState, space: number, toPid: string, diff: Difficulty): number {
+function giftCost(s: GameState, space: number, toPid: string, P: AiParams): number {
   const peers = peerSpaces(s, space);
   const theirsAfter = peers.filter((i) => i === space || own(s, i).owner === toPid).length;
-  if (spaceAt(s, space).kind === 'cat' && theirsAfter === peers.length) return priceOf(s, space) * AI.setBonus[diff] * 1.6;
+  if (spaceAt(s, space).kind === 'cat' && theirsAfter === peers.length) return priceOf(s, space) * P.setBonus * 1.6;
   return 0;
 }
 
-function reserveFor(s: GameState, p: Player, diff: Difficulty): number {
-  // Keep more cash around when opponents have built.
-  const danger = Object.entries(s.props).reduce((m, [i, o]) => (o.owner && o.owner !== p.id ? Math.max(m, rentFor(s, +i, 7)) : m), 0);
-  return Math.max(AI.reserve[diff], diff === 'easy' ? 0 : Math.min(danger, 700) * 0.5);
+/** Cash to keep on hand: a fixed cushion plus a share of the worst visit fee it could land on. */
+function reserveFor(s: GameState, p: Player, P: AiParams): number {
+  let danger = 0;
+  for (const [i, o] of Object.entries(s.props)) {
+    if (!o.owner || o.owner === p.id || o.mortgaged) continue;
+    danger = Math.max(danger, rentFor(s, +i, 7));
+  }
+  return P.reserve + Math.min(danger, AI.dangerCap) * P.dangerShare;
 }
+
+// ---------------------------------------------------------------------------
+// Choosing a move
+// ---------------------------------------------------------------------------
 
 /** Decide the next action for AI player `pid`, or null if it has nothing to do right now. */
 export function aiAction(s: GameState, pid: string, memo: AiMemo, rand: Rand = Math.random): Action | null {
   const p = getPlayer(s, pid);
   if (!p || p.bankrupt || p.kind !== 'ai' || s.phase === 'gameover') return null;
-  const diff = p.difficulty;
-  const sloppy = () => diff === 'easy' && rand() < AI.easyRandomness;
+  const P = paramsOf(p);
+  const careless = () => rand() < P.mistakes;
 
   // 1. Answer a trade offered to us.
-  if (s.trade && s.trade.to === pid) return { type: 'respondTrade', accept: judgeTrade(s, s.trade, pid, diff, rand) };
+  if (s.trade && s.trade.to === pid) return { type: 'respondTrade', accept: judgeTrade(s, s.trade, pid, P, rand) };
 
   // 2. Auctions.
   if (s.phase === 'auction' && s.auction && s.auction.bids[pid] === null) {
-    return { type: 'bid', amount: chooseBid(s, p, s.auction.space, diff, rand) };
+    return { type: 'bid', amount: chooseBid(s, p, s.auction.space, P, rand, careless()) };
   }
 
   // 3. Debts.
@@ -88,40 +226,46 @@ export function aiAction(s: GameState, pid: string, memo: AiMemo, rand: Rand = M
   if (memo.turnKey !== key) {
     memo.turnKey = key;
     memo.tradedThisTurn = false;
+    memo.builds = 0;
   }
 
   if (s.phase === 'buy') {
     const space = p.pos;
     const price = priceOf(s, space);
     if (p.cash < price) return { type: 'decline' };
-    if (sloppy()) return rand() < 0.5 ? { type: 'buy' } : { type: 'decline' };
-    if (diff === 'easy' && rand() < AI.easySkipBuy) return { type: 'decline' };
-    const value = propValue(s, space, pid, diff);
-    const reserve = reserveFor(s, p, diff);
+    if (careless()) return rand() < 0.5 && p.cash - price >= 0 ? { type: 'buy' } : { type: 'decline' };
+    if (rand() < P.skipBuy) return { type: 'decline' };
+    const value = propValue(s, space, pid, P);
+    const reserve = reserveFor(s, p, P);
     const keyBuy = value > price * 1.3;
     if (p.cash - price >= reserve || (keyBuy && p.cash - price >= reserve * 0.4)) return { type: 'buy' };
     return { type: 'decline' };
   }
 
   if (s.phase === 'roll' || s.phase === 'end') {
-    const manage = manageProperties(s, p, diff, rand);
+    const manage = manageProperties(s, p, P, memo, rand);
     if (manage) return manage;
 
-    if (!memo.tradedThisTurn && !s.trade && AI.tradeEvery[diff] > 0 && s.phase === 'roll') {
-      const t = findTrade(s, p, diff, memo);
+    if (!memo.tradedThisTurn && !s.trade && P.tradeEvery > 0 && s.phase === 'roll') {
       memo.tradedThisTurn = true;
-      if (t) return { type: 'proposeTrade', trade: t };
+      if (s.round - memo.lastOffer >= P.tradeEvery) {
+        const t = findTrade(s, p, P, memo);
+        if (t) {
+          memo.lastOffer = s.round;
+          return { type: 'proposeTrade', trade: t };
+        }
+      }
     }
     // Wait for an answer to our own trade before moving on.
     if (s.trade && s.trade.from === pid) return null;
 
     if (s.phase === 'roll') {
       if (p.inTub) {
-        if (sloppy()) return rand() < 0.5 && p.cash >= RULES.tubFee ? { type: 'payTub' } : { type: 'roll' };
-        const camp = diff === 'hard' && s.round >= AI.tubCampAfterRound && opponentsBuilt(s, pid);
+        if (careless()) return rand() < 0.5 && p.cash >= RULES.tubFee ? { type: 'payTub' } : { type: 'roll' };
+        const camp = P.tubCamp && s.round >= AI.tubCampAfterRound && opponentsBuilt(s, pid);
         if (!camp) {
           if (p.skipCards > 0) return { type: 'useCard' };
-          if (diff !== 'easy' && p.cash - RULES.tubFee >= reserveFor(s, p, diff) && s.round < AI.tubCampAfterRound) return { type: 'payTub' };
+          if (rand() < P.payTub && p.cash - RULES.tubFee >= reserveFor(s, p, P) && s.round < AI.tubCampAfterRound) return { type: 'payTub' };
         }
       }
       return { type: 'roll' };
@@ -135,43 +279,47 @@ function opponentsBuilt(s: GameState, pid: string): boolean {
   return Object.values(s.props).some((o) => o.owner && o.owner !== pid && o.houses > 0);
 }
 
-function chooseBid(s: GameState, p: Player, space: number, diff: Difficulty, rand: Rand): number {
+function chooseBid(s: GameState, p: Player, space: number, P: AiParams, rand: Rand, careless: boolean): number {
   const price = priceOf(s, space);
-  const reserve = reserveFor(s, p, diff);
+  const reserve = reserveFor(s, p, P);
   const budget = p.cash - reserve * 0.5;
   if (budget <= 0) return 0;
   let bid: number;
-  if (diff === 'easy') bid = price * (0.3 + rand() * 0.5);
+  if (careless) bid = price * (0.3 + rand() * 0.5);
   else {
-    const value = propValue(s, space, p.id, diff);
-    const [base, spread] = AI.bidShade[diff];
-    bid = Math.min(value, price * AI.bidCeiling[diff]) * (base + rand() * spread);
+    const value = propValue(s, space, p.id, P) * (1 + P.valueNoise * (rand() * 2 - 1));
+    const [base, spread] = AI.bidShade;
+    bid = Math.min(value, price * P.bidCeiling) * (base + rand() * spread);
   }
   return Math.max(0, Math.min(Math.floor(budget), Math.round(bid)));
 }
 
 /** Build, unmortgage, etc. when there is spare cash. Returns one action at a time. */
-function manageProperties(s: GameState, p: Player, diff: Difficulty, rand: Rand): Action | null {
-  const reserve = reserveFor(s, p, diff);
-  if (diff === 'easy' && rand() < 0.5) return null;
+function manageProperties(s: GameState, p: Player, P: AiParams, memo: AiMemo, rand: Rand): Action | null {
+  // A careless cat sometimes just forgets.
+  if (rand() < P.mistakes) return null;
+  const reserve = reserveFor(s, p, P);
 
   // Unmortgage set pieces first.
   for (const i of propsOf(s, p.id)) {
     const o = own(s, i);
     if (o.mortgaged && canUnmortgage(s, p.id, i) && p.cash - unmortgageCost(s, i) >= reserve * 2) return { type: 'unmortgage', space: i };
   }
-  // Build evenly on completed sets, best groups first.
-  const target = AI.buildTarget[diff];
+  // Build a few beds a turn at most, evenly, on completed sets, best value first, and never below the reserve.
+  if (memo.builds >= P.buildsPerTurn) return null;
+  const target = P.buildTarget;
   const groups = boardOf(s).groups.filter((g) => ownsGroup(s, p.id, g));
   groups.sort((a, b) => buildCost(s, groupSpaces(s, a)[0]) - buildCost(s, groupSpaces(s, b)[0]));
-  // if (diff === 'hard') groups.reverse();
   // Build up to 3 beds everywhere first (the best value), then go higher.
   for (const cap of [Math.min(3, target), target]) {
     for (const g of groups) {
       const spaces = groupSpaces(s, g).filter((i) => canBuild(s, p.id, i) && own(s, i).houses < cap);
       spaces.sort((a, b) => own(s, a).houses - own(s, b).houses);
       const i = spaces[0];
-      if (i !== undefined && p.cash - buildCost(s, i) >= reserve) return { type: 'build', space: i };
+      if (i !== undefined && p.cash - buildCost(s, i) >= reserve) {
+        memo.builds++;
+        return { type: 'build', space: i };
+      }
     }
   }
   return null;
@@ -184,23 +332,27 @@ function raiseCash(s: GameState, p: Player, amount: number): Action {
   return step ?? { type: 'bankrupt' };
 }
 
-function judgeTrade(s: GameState, t: Trade, pid: string, diff: Difficulty, rand: Rand): boolean {
+/** Would this trade leave us better off? Never says yes to giving something for nothing. */
+export function judgeTrade(s: GameState, t: Trade, pid: string, P: AiParams, rand: Rand = Math.random): boolean {
   const other = t.from;
-  let gain = t.giveCash - t.getCash;
-  for (const i of t.giveProps) gain += propValue(s, i, pid, diff);
-  for (const i of t.getProps) gain -= propValue(s, i, other, diff) * 0.5 + priceOf(s, i) * 0.5 + giftCost(s, i, other, diff);
-  gain += (t.giveCards - t.getCards) * RULES.tubFee;
   const me = getPlayer(s, pid)!;
   if (me.cash + t.giveCash - t.getCash < 0) return false;
-  if (diff === 'easy') return gain > -80 + rand() * 60;
-  if (diff === 'normal') return gain > 10;
-  return gain > 60;
+  const receives = t.giveCash > 0 || t.giveProps.length > 0 || t.giveCards > 0;
+  const gives = t.getCash > 0 || t.getProps.length > 0 || t.getCards > 0;
+  if (!receives) return false;
+  if (!gives) return true;
+  // A less skilled cat misjudges what cats are worth, but always counts treats right.
+  const fuzz = () => 1 + P.valueNoise * (rand() * 2 - 1);
+  let gain = t.giveCash - t.getCash;
+  for (const i of t.giveProps) gain += propValue(s, i, pid, P) * fuzz();
+  for (const i of t.getProps) gain -= (propValue(s, i, other, P) * 0.5 + priceOf(s, i) * 0.5) * fuzz() + giftCost(s, i, other, P);
+  gain += (t.giveCards - t.getCards) * RULES.tubFee;
+  return gain > P.tradeMargin;
 }
 
 /** Look for a trade that completes one of our sets. */
-function findTrade(s: GameState, p: Player, diff: Difficulty, memo: AiMemo): Omit<Trade, 'id' | 'from'> | null {
-  if (s.round % AI.tradeEvery[diff] !== 0 && diff !== 'hard') return null;
-  const reserve = reserveFor(s, p, diff);
+function findTrade(s: GameState, p: Player, P: AiParams, memo: AiMemo): Omit<Trade, 'id' | 'from'> | null {
+  const reserve = reserveFor(s, p, P);
   for (const g of boardOf(s).groups) {
     const spaces = groupSpaces(s, g);
     const mine = spaces.filter((i) => own(s, i).owner === p.id);
@@ -213,17 +365,17 @@ function findTrade(s: GameState, p: Player, diff: Difficulty, memo: AiMemo): Omi
     if (!them || them.bankrupt) continue;
     const memoKey = `${holder}:${want}`;
     const last = memo.proposedAt[memoKey];
-    if (last !== undefined && s.round - last < AI.tradeEvery[diff] * 2) continue;
+    if (last !== undefined && s.round - last < P.tradeEvery * 2) continue;
     memo.proposedAt[memoKey] = s.round;
 
     // Sweeten with a property that is useless to us and doesn't finish one of their sets.
     const sweetener = propsOf(s, p.id).find(
-      (i) => i !== want && !spaces.includes(i) && !groupHasBuildings(s, i) && giftCost(s, i, holder, diff) === 0 && propValue(s, i, p.id, diff) <= priceOf(s, i) * 1.05,
+      (i) => i !== want && !spaces.includes(i) && !groupHasBuildings(s, i) && giftCost(s, i, holder, P) === 0 && propValue(s, i, p.id, P) <= priceOf(s, i) * 1.05,
     );
     const price = priceOf(s, want);
-    let cash = Math.round(price * AI.tradeOffer[diff]);
+    let cash = Math.round(price * P.tradeOffer);
     const giveProps: number[] = [];
-    if (sweetener !== undefined && diff === 'hard') {
+    if (sweetener !== undefined && P.sweeten) {
       giveProps.push(sweetener);
       cash = Math.max(0, cash - priceOf(s, sweetener));
     }

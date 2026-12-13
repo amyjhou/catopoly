@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { GROUPS, RULES, TEXT, UI, money, type DeckId } from '../config';
 import { boardOf, currentPlayer, getPlayer, netWorth, priceOf, propsOf, spaceAt } from '../engine/game';
+import { profileOf } from '../engine/ai';
 import type { GameState, Player } from '../engine/types';
 import { play } from '../audio/audio';
 import { session, type Snapshot } from '../net/session';
@@ -72,12 +73,12 @@ export function Game() {
           <Button kind="secondary" disabled={!viewer} onClick={() => setSheet('cats')}>
             <Icon name="cat" size={22} /> {TEXT.game.myCats}
           </Button>
-          <Button kind="secondary" disabled={!viewer || !!g.trade || g.phase === 'auction' || g.phase === 'gameover'} onClick={() => setSheet('trade')}>
+          <Button kind="secondary" disabled={!viewer || !!g.trade || g.phase === 'auction' || g.phase === 'gameover' || currentPlayer(g).id !== viewer} onClick={() => setSheet('trade')}>
             <Icon name="handshake" size={22} /> {TEXT.game.trade}
           </Button>
           {snap.role !== 'local' && <Emotes />}
         </div>
-        {!viewer ? <p className="why">{TEXT.game.watching}</p> : g.phase === 'auction' ? <p className="why">{TEXT.game.tradeAfterAuction}</p> : g.trade ? <p className="why">{TEXT.game.tradeOneAtATime}</p> : null}
+        {!viewer ? <p className="why">{TEXT.game.watching}</p> : g.phase === 'auction' ? <p className="why">{TEXT.game.tradeAfterAuction}</p> : g.trade ? <p className="why">{TEXT.game.tradeOneAtATime}</p> : g.phase !== 'gameover' && currentPlayer(g).id !== viewer ? <p className="why">{TEXT.trade.onYourTurn}</p> : null}
         <Log g={g} revealed={anim.revealed} />
       </aside>
 
@@ -274,7 +275,7 @@ function Players({ g, snap }: { g: GameState; snap: Snapshot }) {
                 {snap.me.includes(p.id) && snap.role !== 'local' && <span className="muted"> {TEXT.misc.yourSeat}</span>}
               </div>
               <div className="player-sub">
-                {p.kind === 'ai' && <span className="tag">{TEXT.misc.aiBadge(TEXT.setup.difficultyNames[p.difficulty])}</span>}
+                {p.kind === 'ai' && <span className="tag">{aiBadgeFor(p)}</span>}
                 {offline && <span className="tag warn">{TEXT.game.offline}</span>}
                 {p.inTub && <Icon name="bathtub" size={16} />}
                 {p.skipCards > 0 && <span className="tag">{TEXT.game.tubCards(p.skipCards)}</span>}
@@ -592,3 +593,5 @@ function Motes() {
     </div>
   );
 }
+
+const aiBadgeFor = (p: Player): string => TEXT.misc.aiBadge(profileOf(p).elo);
