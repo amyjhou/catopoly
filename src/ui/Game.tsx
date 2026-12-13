@@ -133,6 +133,7 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
   const cur = currentPlayer(g);
   const acting = actingLocal(snap);
   const myTurn = acting === cur.id;
+  const localHumans = snap.me.filter((id) => getPlayer(g, id)?.kind === 'human').length;
   const rolling = anim.rolling;
   const recent = g.log.filter((l) => l.text && l.id <= anim.revealed).slice(-UI.recentLines);
   const act = (a: Parameters<typeof session.act>[1]) => acting && session.act(acting, a);
@@ -213,7 +214,7 @@ function Center({ snap, anim, onShowTile }: { snap: Snapshot; anim: Animation; o
       <div className="center-top">
         <div key={`${cur.id}-${g.round}`} className={`turn-pill ${myTurn ? 'mine' : ''}`} style={{ ['--pc' as string]: cur.color }}>
           <Icon name={cur.token} size={24} />
-          <span>{myTurn ? TEXT.game.yourTurn : TEXT.game.theirTurn(cur.name)}</span>
+          <span>{myTurn ? (localHumans > 1 ? TEXT.game.namedTurn(cur.name) : TEXT.game.yourTurn) : TEXT.game.theirTurn(cur.name)}</span>
         </div>
         {cur.inTub && <div className="muted small">{TEXT.game.inTub(cur.tubTries, RULES.maxTubTurns)}</div>}
       </div>
@@ -260,13 +261,13 @@ function BuyInfo({ g, space, onClick }: { g: GameState; space: number; onClick: 
 function Players({ g, snap }: { g: GameState; snap: Snapshot }) {
   const cur = currentPlayer(g);
   return (
-    <ul className="players">
+    <ul className={`players ${g.players.length > 4 ? 'many' : ''}`}>
       {g.players.map((p) => {
         const emote = snap.emotes.filter((e) => e.pid === p.id).at(-1);
         const offline = snap.role !== 'local' && p.kind === 'human' && snap.online[p.id] === false;
         return (
           <li key={p.id} className={`player ${p.id === cur.id ? 'current' : ''} ${p.bankrupt ? 'out' : ''}`} style={{ ['--pc' as string]: p.color }}>
-            <Icon name={p.token} size={34} />
+            <Icon name={p.token} size={g.players.length > 4 ? 28 : 34} />
             <div className="player-main">
               <div className="player-name">
                 {p.name}
@@ -439,9 +440,9 @@ function Prompts({ snap }: { snap: Snapshot }) {
     }
     return null;
   }
-  if (g.trade && g.trade.to === acting) return <IncomingTrade g={g} viewer={acting} />;
+  const localHumans = snap.me.filter((id) => getPlayer(g, id)?.kind === 'human').length;
+  if (g.trade && g.trade.to === acting) return <IncomingTrade g={g} viewer={acting} passDevice={localHumans > 1} />;
   if (g.phase === 'auction' && g.auction && g.auction.bids[acting] === null) {
-    const localHumans = snap.me.filter((id) => getPlayer(g, id)?.kind === 'human').length;
     return <AuctionSheet key={acting} g={g} viewer={acting} passDevice={localHumans > 1} />;
   }
   return null;

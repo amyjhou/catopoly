@@ -238,10 +238,14 @@ export function Board({ game, positions, onTile, center, highlight, landed }: { 
           const same = active.filter((q) => (positions[q.id] ?? q.pos) === pos);
           const k = same.findIndex((q) => q.id === p.id);
           const stack = same.length;
-          const dx = stack > 1 ? (k - (stack - 1) / 2) * 1.8 * (10 / n) : 0;
-          const dy = stack > 1 ? (k % 2 ? 1.2 : -1.2) * (10 / n) : 0;
+          // Up to four share a space in a zigzag line; more sit smaller, in two rows.
+          const crowd = stack > 4;
+          const cols = crowd ? Math.ceil(stack / 2) : stack;
+          const col = crowd ? k % cols : k;
+          const dx = stack > 1 ? (col - (cols - 1) / 2) * (crowd ? 1.35 : 1.8) * (10 / n) : 0;
+          const dy = crowd ? (k < cols ? -1.3 : 1.3) * (10 / n) : stack > 1 ? (k % 2 ? 1.2 : -1.2) * (10 / n) : 0;
           return (
-            <div key={p.id} ref={(el) => void (tokenEls.current[p.id] = el)} className={`token ${p.id === current.id ? 'current' : ''} ${p.inTub ? 'soaking' : ''}`} style={{ left: `${x + dx}%`, top: `${y + dy}%`, ['--pc' as string]: p.color }}>
+            <div key={p.id} ref={(el) => void (tokenEls.current[p.id] = el)} className={`token ${p.id === current.id ? 'current' : ''} ${p.inTub ? 'soaking' : ''} ${crowd ? 'crowd' : ''}`} style={{ left: `${x + dx}%`, top: `${y + dy}%`, ['--pc' as string]: p.color }}>
               <Icon name={p.token} />
             </div>
           );

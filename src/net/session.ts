@@ -65,6 +65,7 @@ const defaultSettings = (): GameSettings => ({
   balanced: RULES.defaultBalanced,
   softPaws: false,
   dividends: false,
+  firstTurn: 'random',
 });
 
 const rid = () => Math.random().toString(36).slice(2, 10);
@@ -220,7 +221,7 @@ class Session {
     const usedNames = new Set(existing.map((s) => s.name));
     const usedTokens = new Set(existing.map((s) => s.token));
     const name = AI.names.find((n) => !usedNames.has(n)) ?? `Cat ${existing.length + 1}`;
-    const token = TOKENS.find((t) => !usedTokens.has(t.id))?.id ?? TOKENS[0].id;
+    const token = freeToken(usedTokens);
     return { id: `ai-${rid()}`, name, token, kind: 'ai', difficulty };
   }
 
@@ -233,7 +234,10 @@ class Session {
   addLocalHuman() {
     const seats = this.snap.lobby.seats;
     if (seats.length >= RULES.maxPlayers) return;
-    const seat = { ...this.makeAiSeat(seats), id: `local-${rid()}`, kind: 'human' as const, name: `${TEXT.setup.human} ${seats.length + 1}` };
+    const used = new Set(seats.map((s) => s.name));
+    let n = seats.length + 1;
+    while (used.has(TEXT.setup.playerName(n))) n++;
+    const seat = { ...this.makeAiSeat(seats), id: `local-${rid()}`, kind: 'human' as const, name: TEXT.setup.playerName(n) };
     this.setLobby({ ...this.snap.lobby, seats: [...seats, seat] });
     this.set({ me: [...this.snap.me, seat.id] });
   }
@@ -242,6 +246,16 @@ class Session {
     if (id === this.profile.pid) return;
     this.setLobby({ ...this.snap.lobby, seats: this.snap.lobby.seats.filter((s) => s.id !== id) });
     this.set({ me: this.snap.me.filter((m) => m !== id) });
+  }
+
+  /** Move a seat one place up (-1) or down (+1). Seat order is turn order. */
+  moveSeat(id: string, dir: -1 | 1) {
+    const seats = [...this.snap.lobby.seats];
+    const i = seats.findIndex((s) => s.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= seats.length) return;
+    [seats[i], seats[j]] = [seats[j], seats[i]];
+    this.setLobby({ ...this.snap.lobby, seats });
   }
 
   updateSeat(id: string, patch: Partial<SeatConfig>) {
@@ -260,7 +274,7 @@ class Session {
   startGame() {
     const { seats, settings } = this.snap.lobby;
     if (seats.length < RULES.minPlayers) return;
-    const game = createGame(seats, settings);
+    const game = createGame(tidySeats(seats), settings);
     this.memos = {};
     this.set({ game, screen: 'game' });
     this.afterChange();
@@ -529,6 +543,24 @@ class Session {
   leave() {
     this.goHome();
   }
+}
+
+/** A free token, picked at random so new seats don't all get the same few. */
+function freeToken(used: Set<string>): string {
+  const free = TOKENS.filter((t) => !used.has(t.id));
+  return free.length ? free[Math.floor(Math.random() * free.length)].id : TOKENS[0].id;
+}
+
+/** Fill in blank names and tell apart players with the same name before a game starts. */
+export function tidySeats(seats: SeatConfig[]): SeatConfig[] {
+  const used = new Set<string>();
+  return seats.map((s, i) => {
+    const base = s.name.trim().slice(0, 20) || (s.kind === 'ai' ? (AI.names[i] ?? `Cat ${i + 1}`) : TEXT.setup.playerName(i + 1));
+    let name = base;
+    for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base.slice(0, 17)} ${k}`;
+    used.add(name.toLowerCase());
+    return { ...s, name };
+  });
 }
 
 function fallbackAction(g: GameState, pid: string): Action {

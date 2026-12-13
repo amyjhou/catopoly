@@ -299,7 +299,9 @@ export function createGame(seats: SeatConfig[], settings: GameSettings, seed = (
   for (const i of board.ownable) s.props[i] = { owner: null, houses: 0, mortgaged: false };
   s.decks.lucky = shuffle(s, board.decks.lucky.cards.map((_, i) => i));
   s.decks.oops = shuffle(s, board.decks.oops.cards.map((_, i) => i));
-  s.turn = Math.floor(nextRandom(s) * s.players.length);
+  // Always draw, so a seed plays out the same either way.
+  const randomFirst = Math.floor(nextRandom(s) * s.players.length);
+  s.turn = settings.firstTurn === 'list' ? 0 : randomFirst;
   log(s, TEXT.log.start);
 
   if (settings.quickDeal > 0) {

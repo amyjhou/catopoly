@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { AI, APP, KIBBLE, RULES, TEXT, money, type BoardId } from '../config';
+import { AI, APP, KIBBLE, PLAYER_COLORS, RULES, TEXT, money, type BoardId } from '../config';
+import type { SeatConfig } from '../engine/types';
 import { session } from '../net/session';
-import { Button, Icon, TokenPicker, copyText, useSession } from './common';
+import { Button, Icon, Sheet, TokenPicker, copyText, useSession } from './common';
 import { ManualHost } from './Manual';
 
 export function Setup() {
@@ -14,6 +15,14 @@ export function Setup() {
   const taken = lobby.seats.filter((s) => s.id !== profile.pid).map((s) => s.token);
   const [copied, setCopied] = useState(false);
   const [showManual, setShowManual] = useState(false);
+  const [picking, setPicking] = useState<string | null>(null);
+  const pickingSeat = lobby.seats.find((s) => s.id === picking) ?? null;
+  // Who can change a seat's name and cat here: on this device, everyone; as host, yourself and the AI cats.
+  const canEditSeat = (seat: SeatConfig) => !isGuest && (role === 'local' || seat.id === profile.pid || seat.kind === 'ai');
+  const editSeat = (seat: SeatConfig, patch: Partial<SeatConfig>) => {
+    if (seat.id === profile.pid) session.setProfile(patch);
+    else session.updateSeat(seat.id, patch);
+  };
   const link = roomCode ? `${location.origin}${location.pathname}?${APP.roomParam}=${roomCode}` : '';
 
   const share = async () => {
@@ -57,53 +66,81 @@ export function Setup() {
         </div>
       )}
 
+      {role !== 'local' && (
       <div className="card">
         <h2>{TEXT.setup.yourName}</h2>
         <input className="text-input" value={profile.name} maxLength={20} onChange={(e) => session.setProfile({ name: e.target.value })} />
         <h3>{TEXT.setup.pickToken}</h3>
         <TokenPicker value={profile.token} taken={taken} onChange={(token) => session.setProfile({ token })} />
       </div>
+      )}
 
       <div className="card">
         <h2>{TEXT.setup.players}</h2>
+        {role === 'local' && <p className="muted small">{TEXT.setup.tapToChange}</p>}
         <ul className="seat-list">
-          {lobby.seats.map((seat) => (
-            <li key={seat.id} className="seat">
-              <Icon name={seat.token} size={40} />
-              <div className="seat-main">
-                {seat.kind === 'human' && seat.id.startsWith('local-') && canEdit ? (
-                  <input className="text-input slim" value={seat.name} maxLength={20} onChange={(e) => session.updateSeat(seat.id, { name: e.target.value })} />
-                ) : (
-                  <strong>
-                    {seat.name} {seat.id === profile.pid && <span className="muted">{TEXT.misc.yourSeat}</span>}
-                  </strong>
-                )}
-                <div className="muted small">
-                  {seat.kind === 'ai'
-                    ? TEXT.setup.difficultyHints[seat.difficulty]
-                    : role !== 'local' && seat.id !== profile.pid
-                      ? online[seat.id]
-                        ? TEXT.setup.online
-                        : TEXT.setup.offline
-                      : TEXT.setup.human}
-                </div>
-                {seat.kind === 'ai' && canEdit && (
-                  <div className="segmented" role="radiogroup" aria-label={TEXT.setup.difficulty}>
-                    {AI.difficulties.map((d) => (
-                      <button key={d} role="radio" aria-checked={seat.difficulty === d} className={seat.difficulty === d ? 'on' : ''} onClick={() => session.updateSeat(seat.id, { difficulty: d })}>
-                        {TEXT.setup.difficultyNames[d]}
+          {lobby.seats.map((seat, i) => {
+            const editable = canEditSeat(seat);
+            return (
+              <li key={seat.id} className="seat" style={{ ['--pc' as string]: PLAYER_COLORS[i % PLAYER_COLORS.length] }}>
+                <button className="seat-avatar" disabled={!editable} aria-label={TEXT.aria.changeToken(seat.name)} onClick={() => setPicking(seat.id)}>
+                  <Icon name={seat.token} size={40} />
+                  <span className="seat-num">{i + 1}</span>
+                </button>
+                <div className="seat-main">
+                  <div className="seat-top">
+                    {editable ? (
+                      <input
+                        className="text-input slim"
+                        value={seat.name}
+                        maxLength={20}
+                        placeholder={TEXT.setup.namePlaceholder}
+                        aria-label={TEXT.aria.seatName(i + 1)}
+                        onChange={(e) => editSeat(seat, { name: e.target.value })}
+                      />
+                    ) : (
+                      <strong className="seat-name">
+                        {seat.name} {seat.id === profile.pid && <span className="muted">{TEXT.misc.yourSeat}</span>}
+                      </strong>
+                    )}
+                    {canEdit && seat.id !== profile.pid && (
+                      <button className="icon-btn" aria-label={`${TEXT.setup.remove} ${seat.name}`} onClick={() => session.removeSeat(seat.id)}>
+                        ✕
                       </button>
-                    ))}
+                    )}
+                  </div>
+                  <div className="muted small">
+                    {seat.kind === 'ai'
+                      ? TEXT.setup.difficultyHints[seat.difficulty]
+                      : role !== 'local' && seat.id !== profile.pid
+                        ? online[seat.id]
+                          ? TEXT.setup.online
+                          : TEXT.setup.offline
+                        : TEXT.setup.human}
+                  </div>
+                  {seat.kind === 'ai' && canEdit && (
+                    <div className="segmented" role="radiogroup" aria-label={TEXT.setup.difficulty}>
+                      {AI.difficulties.map((d) => (
+                        <button key={d} role="radio" aria-checked={seat.difficulty === d} className={seat.difficulty === d ? 'on' : ''} onClick={() => session.updateSeat(seat.id, { difficulty: d })}>
+                          {TEXT.setup.difficultyNames[d]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {canEdit && lobby.seats.length > 1 && (
+                  <div className="seat-order">
+                    <button className="order-btn" disabled={i === 0} aria-label={TEXT.aria.moveUp(seat.name)} onClick={() => session.moveSeat(seat.id, -1)}>
+                      ▲
+                    </button>
+                    <button className="order-btn" disabled={i === lobby.seats.length - 1} aria-label={TEXT.aria.moveDown(seat.name)} onClick={() => session.moveSeat(seat.id, 1)}>
+                      ▼
+                    </button>
                   </div>
                 )}
-              </div>
-              {canEdit && seat.id !== profile.pid && (
-                <button className="icon-btn" aria-label={TEXT.setup.remove} onClick={() => session.removeSeat(seat.id)}>
-                  ✕
-                </button>
-              )}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
         {canEdit && lobby.seats.length < RULES.maxPlayers && (
           <div className="row">
@@ -117,6 +154,18 @@ export function Setup() {
             )}
           </div>
         )}
+        {canEdit && lobby.seats.length >= RULES.maxPlayers && <p className="muted small">{TEXT.setup.maxPlayers(RULES.maxPlayers)}</p>}
+        <div className="option first-turn">
+          <div className="option-label">{TEXT.setup.firstTurn}</div>
+          <div className="muted small">{TEXT.setup.firstTurnHint}</div>
+          <div className="chips">
+            {(['random', 'list'] as const).map((m) => (
+              <button key={m} disabled={!canEdit} className={`chip ${(lobby.settings.firstTurn ?? 'random') === m ? 'on' : ''}`} onClick={() => session.setSettings({ firstTurn: m })}>
+                {m === 'random' ? TEXT.setup.firstRandom : TEXT.setup.firstList}
+              </button>
+            ))}
+          </div>
+        </div>
         {isHost && lobby.seats.length < 2 && <p className="muted small waiting">{TEXT.setup.waitingForGuest}</p>}
       </div>
 
@@ -158,6 +207,19 @@ export function Setup() {
         <Toggle label={TEXT.setup.softPaws} hint={TEXT.setup.softPawsHint} disabled={!canEdit} value={!!lobby.settings.softPaws} onChange={(v) => session.setSettings({ softPaws: v })} />
         <Toggle label={TEXT.setup.dividends} hint={TEXT.setup.dividendsHint(KIBBLE.perCat, KIBBLE.perBed)} disabled={!canEdit} value={!!lobby.settings.dividends} onChange={(v) => session.setSettings({ dividends: v })} />
       </div>
+
+      {pickingSeat && (
+        <Sheet title={TEXT.setup.pickTokenFor(pickingSeat.name)} onClose={() => setPicking(null)}>
+          <TokenPicker
+            value={pickingSeat.token}
+            taken={lobby.seats.filter((x) => x.id !== pickingSeat.id).map((x) => x.token)}
+            onChange={(token) => {
+              editSeat(pickingSeat, { token });
+              setPicking(null);
+            }}
+          />
+        </Sheet>
+      )}
 
       <div className="sticky-cta">
         {isGuest ? (

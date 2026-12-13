@@ -87,6 +87,8 @@ export interface GameSettings {
   softPaws?: boolean;
   /** Kibble Dividends: collect a little for each cat you own when you pass Zoomies!. */
   dividends?: boolean;
+  /** Who takes the first turn: a random player, or the first seat in the list. Missing = 'random'. */
+  firstTurn?: 'random' | 'list';
 }
 
 export interface GameState {

@@ -13,7 +13,7 @@
 export const APP = {
   name: 'Catopoly',
   shortName: 'Catopoly',
-  tagline: 'A cozy cat-collecting board game for two (or more)',
+  tagline: 'A cozy cat-collecting board game for two to eight',
   description: 'A cozy cat-themed property trading board game. Play online peer-to-peer with someone far away, or against cat-brained AI.',
   themeColor: '#f6c38b',
   backgroundColor: '#fff4e6',
@@ -57,7 +57,7 @@ export const RULES = {
   buildingSellRate: 0.5,
   maxBeds: 4, // 5th level is a castle
   minPlayers: 2,
-  maxPlayers: 4,
+  maxPlayers: 8,
   /** Choices offered in setup. 0 means off. */
   quickDealChoices: [0, 2, 3, 4],
   roundLimitChoices: [0, 15, 25, 40],
@@ -496,9 +496,26 @@ export const TOKENS = [
   { id: 'kissing_cat', label: 'Kissy cat' },
   { id: 'tiger_face', label: 'Tiger' },
   { id: 'lion', label: 'Lion' },
+  { id: 'grinning_cat_with_smiling_eyes', label: 'Beaming cat' },
+  { id: 'cat_with_tears_of_joy', label: 'Giggly cat' },
+  { id: 'pouting_cat', label: 'Grumpy cat' },
+  { id: 'weary_cat', label: 'Startled cat' },
+  { id: 'fox', label: 'Fox' },
+  { id: 'rabbit_face', label: 'Bunny' },
+  { id: 'hamster', label: 'Hamster' },
+  { id: 'mouse_face', label: 'Mouse' },
+  { id: 'dog_face', label: 'Dog' },
+  { id: 'panda', label: 'Panda' },
+  { id: 'bear', label: 'Bear' },
+  { id: 'koala', label: 'Koala' },
+  { id: 'frog', label: 'Frog' },
+  { id: 'owl', label: 'Owl' },
+  { id: 'penguin', label: 'Penguin' },
+  { id: 'unicorn', label: 'Unicorn' },
 ] as const;
 
-export const PLAYER_COLORS = ['#e8655a', '#5b7fd6', '#6cc495', '#b07cd8'] as const;
+/** One color per seat, in seat order. The first four are the original colors. */
+export const PLAYER_COLORS = ['#e8655a', '#5b7fd6', '#6cc495', '#b07cd8', '#f0a23b', '#3fb3c2', '#e96fae', '#8a6a4f'] as const;
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
@@ -634,6 +651,15 @@ export const TEXT = {
     yourName: 'Your name',
     defaultNames: ['Kitty', 'Pounce', 'Snickers', 'Marmalade', 'Socks', 'Butterscotch', 'Nugget', 'Pebble'],
     pickToken: 'Pick your cat',
+    pickTokenFor: (name: string) => `Pick a cat for ${name || 'this player'}`,
+    tapToChange: 'Tap a cat to change it.',
+    playerName: (n: number) => `Player ${n}`,
+    namePlaceholder: 'Name',
+    maxPlayers: (n: number) => `That's a full table: ${n} players.`,
+    firstTurn: 'Who goes first',
+    firstTurnHint: 'Turns go down the list in this order, then back to the top.',
+    firstRandom: 'Random',
+    firstList: 'Top of the list',
     players: 'Players',
     addAi: 'Add AI cat',
     addHuman: 'Add a person',
@@ -722,6 +748,8 @@ export const TEXT = {
   },
   game: {
     yourTurn: 'Your turn!',
+    /** When several people share this device, say whose turn it is by name. */
+    namedTurn: (name: string) => `${name}, your turn!`,
     theirTurn: (name: string) => `${name}${name.endsWith('s') ? "'" : "'s"} turn`,
     roll: 'Roll',
     rollAgain: 'Roll again (doubles!)',
@@ -829,6 +857,7 @@ export const TEXT = {
     send: 'Send offer',
     cancel: 'Cancel',
     incoming: (name: string) => `${name} offers a trade`,
+    passTo: (to: string, from: string) => `${to}, ${from} wants to trade with you (pass the device)`,
     accept: 'Accept',
     decline: 'Decline',
     pending: (name: string) => `Waiting for ${name} to answer…`,
@@ -953,6 +982,10 @@ export const TEXT = {
     menu: 'Menu',
     close: 'Close',
     token: (label: string) => `Token: ${label}`,
+    changeToken: (name: string) => `Change ${name || 'this player'}'s cat`,
+    moveUp: (name: string) => `Move ${name || 'this player'} up`,
+    moveDown: (name: string) => `Move ${name || 'this player'} down`,
+    seatName: (n: number) => `Name of player ${n}`,
   },
   misc: {
     aiBadge: (d: string) => `AI · ${d}`,

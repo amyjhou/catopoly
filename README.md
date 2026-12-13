@@ -1,11 +1,11 @@
 # Catopoly 🐾
 
-A cozy cat-themed property trading board game for two to four players. Play online peer-to-peer with someone far away (no accounts, no server), or on one device against AI cats. Installable as a PWA and hosted on GitHub Pages.
+A cozy cat-themed property trading board game for two to eight players. Play online peer-to-peer with someone far away (no accounts, no server), or on one device against AI cats. Installable as a PWA and hosted on GitHub Pages.
 
 ## Play
 
 - **Online:** one person taps **Play online → Start a room** and sends the link or 5-letter code. The other taps the link (or **Join a room** and types the code). If a network blocks the room code, use **Use invite codes instead** and swap the two codes by text message.
-- **On this device:** play against AI cats (Easy, Normal or Hard), or add more people and pass the phone around.
+- **On this device:** play against AI cats (Easy, Normal or Hard), or add more people and pass the phone around. Up to eight players: everyone picks their own cat, AI cats can be renamed and given any cat, and the arrows on each row set the turn order (choose **Who goes first: Top of the list** to start at the top).
 - Games save automatically. Close the app and tap **Resume game** to continue; the guest rejoins the same room.
 
 ## Rules in a nutshell

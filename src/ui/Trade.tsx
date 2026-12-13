@@ -128,11 +128,13 @@ export function TradeBuilder({ g, viewer, onClose }: { g: GameState; viewer: str
   );
 }
 
-export function IncomingTrade({ g, viewer }: { g: GameState; viewer: string }) {
+export function IncomingTrade({ g, viewer, passDevice = false }: { g: GameState; viewer: string; passDevice?: boolean }) {
   const t = g.trade!;
   const from = getPlayer(g, t.from)!;
+  const to = getPlayer(g, viewer)!;
   return (
     <Sheet title={TEXT.trade.incoming(from.name)} wide>
+      {passDevice && <p className="banner-inline">{TEXT.trade.passTo(to.name, from.name)}</p>}
       <div className="trade-cols">
         <div className="trade-col">
           <h3>{TEXT.trade.youGet}</h3>
