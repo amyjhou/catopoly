@@ -24,6 +24,8 @@ export const APP = {
   roomCodeLength: 5,
   /** URL query parameter that carries a room code in invite links. */
   roomParam: 'room',
+  /** The same, for the card game. */
+  cardRoomParam: 'cards',
   storageKeys: {
     profile: 'catopoly.profile',
     settings: 'catopoly.settings',
@@ -662,6 +664,168 @@ export const UI = {
 };
 
 // ---------------------------------------------------------------------------
+// Blanket Hogs (the card game): rules, cards, computer players, words
+// ---------------------------------------------------------------------------
+
+export const HOGS = {
+  /** Pull the blanket this many steps to your side to win. */
+  blanketToWin: 10,
+  rounds: 9,
+  /** Extra rounds played when the blanket ends exactly in the middle. */
+  tieRounds: 1,
+  energyPerTurn: 3,
+  drawPerTurn: 2,
+  /** The first player's first turn is smaller, to make up for going first. */
+  firstTurnEnergy: 2,
+  firstTurnDraw: 1,
+  openingHand: [4, 5] as const,
+  handLimit: 7,
+  /** Places for cats and face-down cards, per player. */
+  spots: 5,
+  /** Being this many steps behind draws one more card each turn. */
+  behindBy: 4,
+  behindDraw: 1,
+  bossCost: 2,
+  goals: { pull: 4, strength: 12, cats: 4, faceDown: 2, discarded: 7 },
+  marigoldBonus: 2,
+  louDefense: 1,
+  dotMax: 5,
+  duchessBlock: 2,
+  doorBlock: 1,
+  winniePull: 2,
+  nigelPull: 2,
+  bellyPull: 2,
+  sunnyDraw: 3,
+  milkDraw: 3,
+  boxPlaces: 2,
+  sidCost: 2,
+  loafWakes: 2,
+  /** Happenings kept in a match, so a device that reconnects can catch up. */
+  eventLimit: 60,
+  /** Remember an unfinished match and whether the tutorial was offered. */
+  storageKeys: {
+    hostSave: 'catopoly.hogs.hostSave',
+    guestSave: 'catopoly.hogs.guestSave',
+    localSave: 'catopoly.hogs.localSave',
+    deck: 'catopoly.hogs.deck',
+    taught: 'catopoly.hogs.taught',
+    difficulty: 'catopoly.hogs.difficulty',
+  },
+  /**
+   * Computer players. samples: how many guesses it makes about hidden cards.
+   * noise: random wobble in its judgement. bluff: how often it places a card
+   * that does nothing face-down. lookahead: matches it plays out in its head.
+   */
+  ai: {
+    easy: { samples: 1, noise: 5, bluff: 0.3, lookahead: 0 },
+    normal: { samples: 2, noise: 1.2, bluff: 0.2, lookahead: 0 },
+    hard: { samples: 3, noise: 0, bluff: 0.2, lookahead: 6 },
+  } as Record<Difficulty, { samples: number; noise: number; bluff: number; lookahead: number }>,
+  aiThinkMs: 750,
+  /** Longest the computer looks ahead for one choice (ms). */
+  aiMaxMs: 350,
+  /** How long each kind of happening is shown (ms). */
+  showMs: {
+    turn: 900,
+    play: 950,
+    ownPlay: 260,
+    place: 320,
+    flip: 1200,
+    trap: 1700,
+    attack: 720,
+    discard: 320,
+    pull: 650,
+    move: 620,
+    small: 380,
+    goal: 1100,
+    over: 300,
+  },
+  /** Pause before passing for you when none of your face-down cards can answer. */
+  autoPassMs: 700,
+} as const;
+
+export type FamilyId = 'zoomies' | 'loafs' | 'kittens' | 'mischief' | 'dreamers';
+export const FAMILY_IDS: readonly FamilyId[] = ['zoomies', 'loafs', 'kittens', 'mischief', 'dreamers'];
+export const FAMILIES: Record<FamilyId, { name: string; color: string; hint: string }> = {
+  zoomies: { name: 'Zoomies', color: '#f6a54c', hint: 'Fast cats and big pulls.' },
+  loafs: { name: 'Loafs', color: '#6cc495', hint: 'Strong cats that are hard to move.' },
+  kittens: { name: 'Kittens', color: '#f49ac1', hint: 'Small cats that win as a group.' },
+  mischief: { name: 'Mischief', color: '#9a7fd1', hint: 'Tricks with face-down cards.' },
+  dreamers: { name: 'Dreamers', color: '#7f9fe0', hint: 'Cards that come back after they\'re discarded.' },
+};
+
+export type HogType = 'boss' | 'cat' | 'action' | 'pullTrap' | 'cancelTrap' | 'attackTrap';
+export type HogCardDef = {
+  name: string;
+  /** Used where space is tight. */
+  short: string;
+  family: FamilyId;
+  type: HogType;
+  copies: number;
+  energy: number;
+  strength: number;
+  /** Steps this cat moves the blanket when it pulls. */
+  pull: number;
+  text: string;
+  goal?: string;
+};
+
+const boss = (family: FamilyId, name: string, short: string, strength: number, pull: number, text: string, goal: string): HogCardDef => ({ name, short, family, type: 'boss', copies: 1, energy: HOGS.bossCost, strength, pull, text, goal });
+const kitty = (family: FamilyId, name: string, short: string, energy: number, strength: number, text: string, pull = 1): HogCardDef => ({ name, short, family, type: 'cat', copies: 2, energy, strength, pull, text });
+const other = (family: FamilyId, type: 'action' | 'pullTrap' | 'cancelTrap' | 'attackTrap', name: string, short: string, copies: number, text: string): HogCardDef => ({ name, short, family, type, copies, energy: type === 'action' ? 1 : 0, strength: 0, pull: 0, text });
+
+/** Every card. Art lives in public/cards/<id>.svg. */
+export const HOG_CARDS = {
+  biscuit: boss('zoomies', 'Captain Biscuit', 'Biscuit', 5, 3, 'Pulls 3.', 'Move the blanket 4 or more in one pull.'),
+  comet: kitty('zoomies', 'Comet', 'Comet', 2, 3, 'Pulls 2.', 2),
+  skid: kitty('zoomies', 'Hallway Skidder', 'Skidder', 1, 2, 'When played: move the blanket 1.'),
+  turbo: kitty('zoomies', 'Turbo Beans', 'Turbo', 1, 2, 'Can attack and pull in the same turn.'),
+  curtain: kitty('zoomies', 'Curtain Climber', 'Climber', 2, 3, 'When this cat wins an attack, move the blanket 1.'),
+  laser: other('zoomies', 'action', 'Laser Dot', 'Laser Dot', 2, 'Choose an opposing cat. It can\'t act on its next turn.'),
+  sock: other('zoomies', 'pullTrap', 'Sock Slide', 'Sock Slide', 1, 'The pull moves the blanket your way instead.'),
+  toofast: other('zoomies', 'cancelTrap', 'Too Fast to Catch', 'Too Fast', 1, 'Cancel the card. If it\'s your pull, it moves 1 more.'),
+
+  duchess: boss('loafs', 'Duchess Fluffington', 'Duchess', 7, 0, 'Can\'t pull. Opponent\'s pulls move 2 less.', 'Start your turn with 12 or more total strength.'),
+  mossy: kitty('loafs', 'Mossy Tom', 'Mossy', 3, 6, 'Traps and action cards don\'t affect him.'),
+  door: kitty('loafs', 'Doorway Sitter', 'Doorway', 2, 3, 'Can\'t pull. Opponent\'s pulls move 1 less.', 0),
+  laundry: kitty('loafs', 'Warm Laundry Lou', 'Lou', 1, 3, '+1 strength when defending.'),
+  keyboard: kitty('loafs', 'Keyboard Sitter', 'Keyboard', 2, 3, 'When played: the strongest opposing cat can\'t act on its next turn.'),
+  sunny: other('loafs', 'action', 'Sunny Windowsill', 'Windowsill', 1, 'Draw 3. Your cats can\'t pull this turn.'),
+  boneless: other('loafs', 'pullTrap', 'Suddenly Boneless', 'Boneless', 2, 'The pull does nothing. The cats that pulled can\'t act on their next turn.'),
+  belly: other('loafs', 'attackTrap', 'Belly Rub Trap', 'Belly Rub', 1, 'Discard the attacking cat and move the blanket 2.'),
+
+  marigold: boss('kittens', 'Marigold', 'Marigold', 4, 1, 'Your other cats have +2 strength.', 'Start your turn with 4 or more cats.'),
+  pip: kitty('kittens', 'Pip Squeak', 'Pip', 1, 2, 'When played: your next 1-energy cat this turn is free.'),
+  mimi: kitty('kittens', 'Me-Too Mimi', 'Mimi', 1, 1, '+1 strength for each other cat you have.'),
+  nellie: kitty('kittens', 'Kneady Nellie', 'Nellie', 1, 2, 'When played: draw 1 if you have 2 or more other cats.'),
+  bram: kitty('kittens', 'Babysitter Bram', 'Bram', 2, 4, 'Opponents must attack Bram before your other face-up cats.'),
+  puddle: other('kittens', 'action', 'Cuddle Puddle', 'Puddle', 1, 'Move the blanket 1 for each cat you have.'),
+  pile: other('kittens', 'action', 'Everybody On Top!', 'On Top!', 1, 'This turn, all your cats can attack and still pull, even ones you just played.'),
+  anchors: other('kittens', 'pullTrap', 'Tiny Anchors', 'Anchors', 2, 'Move the blanket 1 for each cat you have.'),
+
+  domino: boss('mischief', 'Domino Dapper', 'Domino', 5, 1, 'When played: take an opposing cat that has less strength.', 'Start your turn with 2 or more face-down cards.'),
+  miso: kitty('mischief', 'Miso the Chatty', 'Miso', 1, 2, 'When played: look at all your opponent\'s face-down cards.'),
+  tipper: kitty('mischief', 'Glass Tipper', 'Tipper', 2, 3, 'When played: return a face-down card to your opponent\'s hand.'),
+  nigel: kitty('mischief', 'Not-Me Nigel', 'Nigel', 2, 3, 'When turned face-up on your opponent\'s turn, move the blanket 2.'),
+  winnie: kitty('mischief', 'Whodunnit Winnie', 'Winnie', 1, 3, 'When your opponent attacks one of your face-down cards, move the blanket 2.'),
+  box: other('mischief', 'action', 'Cardboard Box', 'Box', 1, 'Place up to 2 more cards face-down this turn.'),
+  innocent: other('mischief', 'cancelTrap', 'Innocent Face', 'Innocent', 1, 'Cancel the card.'),
+  toe: other('mischief', 'pullTrap', 'Toe Ambush', 'Toe Ambush', 2, 'Discard the strongest cat in the pull.'),
+
+  loaf: boss('dreamers', 'Sir Loafington', 'Loafington', 6, 1, 'When played: bring back your 2 strongest discarded cats.', 'Have 7 or more cats in your discard pile.'),
+  earl: kitty('dreamers', 'Earl Greypaw', 'Earl', 2, 3, 'When played: return your most recently discarded cat to your hand.'),
+  nora: kitty('dreamers', 'Nine-Naps Nora', 'Nora', 1, 2, 'When discarded from play: draw 1.'),
+  sid: kitty('dreamers', 'Sleepwalker Sid', 'Sid', 1, 2, 'Can be played from your discard pile for 2 energy.'),
+  dot: kitty('dreamers', 'Dreamy Dot', 'Dot', 2, 2, '+1 strength for each cat in your discard pile, up to +5.'),
+  milk: other('dreamers', 'action', 'Warm Milk', 'Warm Milk', 1, 'Discard one of your cats in play, then draw 3.'),
+  lullaby: other('dreamers', 'action', 'Group Nap', 'Group Nap', 1, 'Discard one of your cats in play and one opposing cat.'),
+  talk: other('dreamers', 'pullTrap', 'Twitchy Dream', 'Twitchy', 2, 'The pull moves 1 less. Bring back your strongest discarded cat.'),
+} satisfies Record<string, HogCardDef>;
+export type HogCardId = keyof typeof HOG_CARDS;
+
+export type TutorialStepId = 'hello' | 'blanket' | 'energy' | 'playCat' | 'placeTrap' | 'pull' | 'answer' | 'attack' | 'playLou' | 'playSkidder' | 'pullAgain' | 'boss' | 'bigPull' | 'faceDown' | 'playBoss' | 'finish';
+
+// ---------------------------------------------------------------------------
 // Words
 // ---------------------------------------------------------------------------
 
@@ -670,6 +834,237 @@ export const money = $;
 
 export const TEXT = {
   money: $,
+  hogs: {
+    title: 'Blanket Hogs',
+    tagline: 'A card game for two. One blanket. Pull it to your side.',
+    computerName: 'Pickles',
+    home: {
+      back: 'Catopoly',
+      learn: 'Learn to play',
+      learnHint: 'Granny Mittens walks you through a short match. You can skip it any time.',
+      learnFirst: 'New here? Start with a short guided match. You can skip it any time.',
+      skip: 'Skip, I\'ll figure it out',
+      online: 'Play online',
+      computer: 'Play the computer',
+      computerHint: 'Three levels, from easy to hard.',
+      cards: 'All 40 cards',
+      rules: 'Rules',
+      sound: 'Sound',
+      resume: 'Resume match',
+      resumeHint: 'You have a match in progress.',
+    },
+    lobby: {
+      titleComputer: 'Play the computer',
+      titleRoom: 'Your room',
+      yourDeck: 'Your deck',
+      deckHint: 'Pick two card families. Together they make your deck of 24 cards and 2 boss cards.',
+      theirDeck: (name: string) => `${name}'s deck`,
+      surprise: 'Surprise me',
+      seeCards: 'See the cards',
+      waiting: 'Waiting for the other player to join…',
+      theyPicked: (name: string, a: string, b: string) => `${name} is playing ${a} and ${b}.`,
+      start: 'Start match',
+      waitHost: (name: string) => `Waiting for ${name} to start…`,
+      pickTwo: 'Pick one more family.',
+      level: 'Level',
+      levelHints: {
+        easy: 'Makes plenty of mistakes. Good for a first match.',
+        normal: 'Plays sensibly.',
+        hard: 'Thinks ahead.',
+      } as Record<Difficulty, string>,
+    },
+    types: { boss: 'Boss cat', cat: 'Cat', action: 'Action', pullTrap: 'Pull trap', cancelTrap: 'Cancel trap', attackTrap: 'Attack trap' } as Record<HogType, string>,
+    typeHints: {
+      boss: 'Reach its goal to unlock it, then play it on your turn.',
+      cat: '',
+      action: 'Play it on your turn. It works once.',
+      pullTrap: 'Place it face-down. Use it when your opponent pulls.',
+      cancelTrap: 'Place it face-down. Use it when your opponent answers your pull, or cancels your trap.',
+      attackTrap: 'Place it face-down. It works by itself when your opponent attacks it.',
+    } as Record<HogType, string>,
+    card: {
+      energy: 'Energy',
+      strength: 'Strength',
+      pull: 'Pull',
+      goal: 'Goal',
+      copies: (n: number) => (n === 1 ? '1 in the deck' : `${n} in the deck`),
+      faceDown: 'Face-down card',
+      faceDownTheirs: 'Nobody but your opponent knows what this is. Attack it with one cat to turn it over.',
+      seen: 'Your opponent has seen this card.',
+      seenTheirs: 'You\'ve seen this face-down card.',
+      stunned: 'Can\'t act',
+      fresh: 'New: can pull, can\'t attack yet',
+      unlocked: 'Ready!',
+      locked: 'Locked',
+      gone: 'Played',
+    },
+    match: {
+      round: (n: number, of: number) => (n > of ? 'Extra round' : `Round ${n} of ${of}`),
+      yourTurn: 'Your turn',
+      theirTurn: (name: string) => `${name}'s turn`,
+      thinking: (name: string) => `${name} is thinking…`,
+      away: (name: string) => `${name} is offline. Waiting for them to come back…`,
+      energy: 'Energy',
+      hand: 'Hand',
+      deck: 'Deck',
+      discard: 'Discard',
+      bosses: 'Boss cards',
+      story: 'What happened',
+      even: 'The blanket is in the middle',
+      ahead: (n: number) => `You're ahead by ${n}`,
+      behind: (n: number) => `You're behind by ${n}`,
+      emptyDiscard: 'No cards here yet.',
+      discardOf: (who: string) => `${who}: discard pile`,
+      yours: 'You',
+      play: (cost: number) => (cost ? `Play for ${cost} energy` : 'Play for free'),
+      place: 'Place face-down',
+      flip: 'Turn face-up',
+      attack: 'Attack',
+      details: 'Details',
+      cancel: 'Cancel',
+      pull: (n: number) => `Pull ${n}`,
+      pullPlain: 'Pull',
+      endTurn: 'End turn',
+      endNoPull: 'End without pulling',
+      confirmPull: (n: number) => `Pull ${n} and end turn`,
+      choosePullers: 'Tap a cat to leave it out of the pull.',
+      pickAttackTarget: (who: string, n: number) => `${who}: ${n} strength. Tap a card to attack, or add another cat.`,
+      win: 'Win',
+      lose: 'Lose',
+      tie: 'Tie',
+      unknown: '?',
+      forecast: (a: number, b: number) => (a > b ? `${a} beats ${b}. Their cat is discarded.` : a === b ? `${a} ties ${b}. Everyone in the fight is discarded.` : `${a} loses to ${b}. Your side is discarded.`),
+      forecastDown: 'This turns the card over. It could be a cat or a trap.',
+      chooseOwn: 'Choose one of your cats.',
+      chooseTheirs: 'Choose an opposing cat.',
+      chooseDown: 'Choose a face-down card.',
+      hint: 'Tap a card to see what it does.',
+      hintAnswer: 'You can answer this pull.',
+      hintReply: 'You can cancel their card.',
+      nothingLeft: 'Pull the blanket or end your turn.',
+      toss: (n: number) => `Too many cards. Discard ${n} from your hand.`,
+      tossOne: 'Discard this card',
+      answerTitle: (name: string, n: number) => `${name} is pulling ${n}. Answer it?`,
+      answerHint: 'Use one of your face-down cards, or let it happen.',
+      fightWho: 'Which cat should it fight?',
+      replyTitle: (card: string) => `${card}! Cancel it?`,
+      use: 'Use it',
+      pass: 'Let it happen',
+      menu: 'Menu',
+      leave: 'Leave match',
+      leaveHint: 'Your match is saved. You can resume it later.',
+      again: 'Play again',
+      home: 'Done',
+      waitAgain: (name: string) => `Waiting for ${name} to start another…`,
+      won: 'You win the blanket!',
+      lost: (name: string) => `${name} wins the blanket`,
+      tied: 'You share the blanket',
+      byBlanket: 'Pulled all the way across.',
+      byRounds: (n: number) => `Ahead by ${n} after the last round.`,
+      byTie: 'It ended exactly in the middle.',
+      skipShow: 'Tap to continue',
+    },
+    /** Why a button is greyed out. */
+    why: {
+      notNow: 'You can\'t do that right now.',
+      energy: 'Not enough energy.',
+      full: 'All your spots are full.',
+      placed: 'You\'ve already placed a card face-down this turn.',
+      target: 'Choose a card first.',
+      fresh: 'New cats can\'t attack until your next turn.',
+      tired: 'This cat has already attacked this turn.',
+      stunned: 'This cat can\'t act right now.',
+      cantPull: 'This cat can\'t pull.',
+      noPull: 'Your cats can\'t pull this turn.',
+      guard: 'You have to attack Bram first.',
+      locked: 'Reach its goal to unlock it.',
+      soon: 'You can turn it face-up next turn.',
+      oneAtATime: 'Only one cat can attack a face-down card.',
+      trapPlay: 'Traps only work from face-down.',
+      noCats: 'There\'s no cat to use it on.',
+    } as Record<string, string>,
+    /** The story of the match. you: true when it's about the person reading. */
+    log: {
+      turn: (you: boolean, n: string, round: number) => `${you ? 'Your' : `${n}'s`} turn (round ${round}).`,
+      behind: (you: boolean, n: string) => `${you ? 'You draw' : `${n} draws`} an extra card for being behind.`,
+      play: (you: boolean, n: string, c: string) => `${you ? 'You play' : `${n} plays`} ${c}.`,
+      place: (you: boolean, n: string) => `${you ? 'You place' : `${n} places`} a card face-down.`,
+      flip: (you: boolean, n: string, c: string) => `${you ? 'Your' : `${n}'s`} face-down card is ${c}.`,
+      attack: (cats: string, target: string, a: number, b: number) => `${cats} ${cats.includes(' and ') ? 'attack' : 'attacks'} ${target}: ${a} against ${b}.`,
+      out: (c: string) => `${c} is discarded.`,
+      toss: (you: boolean, n: string, c: string) => `${you ? 'You discard' : `${n} discards`} ${c}.`,
+      pull: (you: boolean, n: string) => `${you ? 'You pull' : `${n} pulls`} the blanket.`,
+      pulledNone: 'The pull doesn\'t move the blanket.',
+      skip: (you: boolean, n: string) => `${you ? 'You don\'t' : `${n} doesn't`} pull.`,
+      trap: (you: boolean, n: string, c: string) => `${you ? 'You use' : `${n} uses`} ${c}.`,
+      wasted: (c: string) => `It was a trap: ${c}. It's discarded.`,
+      cancelled: (c: string) => `${c} is cancelled.`,
+      move: (you: boolean, n: string, steps: number, c?: string) => `${c ? `${c}: the` : 'The'} blanket moves ${steps} toward ${you ? 'you' : n}.`,
+      stun: (c: string) => `${c} can't act for now.`,
+      bounce: (you: boolean, n: string) => `A face-down card goes back to ${you ? 'your' : `${n}'s`} hand.`,
+      steal: (you: boolean, n: string, c: string) => `${c} joins ${you ? 'you' : n}.`,
+      back: (c: string, toHand: boolean) => (toHand ? `${c} returns to the hand.` : `${c} comes back.`),
+      peek: (you: boolean, n: string) => `${you ? 'You look' : `${n} looks`} at the face-down cards.`,
+      goal: (you: boolean, n: string, c: string) => `${you ? 'You unlock' : `${n} unlocks`} ${c}!`,
+    },
+    labels: {
+      trap: 'Trap!',
+      wasted: 'It was a trap',
+      flip: 'Turned face-up',
+      cancelled: 'Cancelled!',
+      goal: 'Boss unlocked!',
+      play: (name: string) => `${name} plays`,
+    },
+    rules: [
+      { h: 'Goal', p: 'Pull the blanket 10 steps to your side and you win at once. If nobody has after 9 rounds, whoever has more of the blanket wins.' },
+      { h: 'Your turn', p: 'Draw 2 cards and get 3 energy. Play cats and action cards by paying the number in the corner. You can also place one card face-down for free, attack, and turn an earlier face-down cat face-up. Then pull the blanket, or skip the pull. Either one ends your turn.' },
+      { h: 'Attacking', p: 'Compare strength. The weaker cat is discarded, and a tie discards both. New cats can\'t attack until your next turn. Several cats can attack one cat together: add up their strength. A cat can attack or pull each turn, not both.' },
+      { h: 'Pulling', p: 'Each cat that pulls moves the blanket 1 step, unless its card says otherwise. New cats can pull right away. Your opponent can answer with one face-down card.' },
+      { h: 'Face-down cards', p: 'Any card can go face-down, even as a bluff. A face-down cat can jump out and fight a pulling cat. A trap does what it says. Attack a face-down card with one cat to turn it over: a trap is discarded without working, but your cat can\'t act on its next turn.' },
+      { h: 'Boss cards', p: 'Your two boss cards wait beside your deck. Reach a boss card\'s goal to unlock it, then play it for 2 energy.' },
+      { h: 'Catching up', p: 'When the blanket is 4 or more steps toward your opponent, you draw 3 cards instead of 2.' },
+      { h: 'Spots and hand', p: 'You have 5 spots for cats and face-down cards. You can keep up to 7 cards in hand at the end of your turn.' },
+    ],
+    tutorial: {
+      opponent: 'Pickles',
+      teacher: 'Granny Mittens',
+      next: 'Next',
+      begin: 'Let\'s play',
+      skip: 'Skip tutorial',
+      notYet: 'Follow the glowing card or button for now.',
+      progress: (n: number, of: number) => `${n} of ${of}`,
+      doneTitle: 'You\'ve got it!',
+      done: 'That\'s how to play. Pick two card families and try a real match.',
+      doneButton: 'Pick a deck',
+      steps: {
+        hello: { h: 'Hello, dear!', p: 'I\'m Granny Mittens. Let\'s play a short match together. It takes about 3 minutes, and you can skip it any time.' },
+        blanket: { h: 'This is the blanket', p: 'Pull it 10 steps to your side and you win. If nobody does in 9 rounds, whoever has more of it wins.' },
+        energy: { h: 'Energy pays for cards', p: 'You get 3 energy each turn, but only 2 on the very first turn. A card\'s cost is the number in its corner.' },
+        playCat: { h: 'Play a cat', p: 'Comet costs 2. Tap Comet in your hand, then tap Play.' },
+        placeTrap: { h: 'Set a trap', p: 'Each turn you can place one card face-down for free. Suddenly Boneless is a trap. Tap it, then tap Place face-down.' },
+        pull: { h: 'Pull the blanket', p: 'New cats can pull right away, and Comet pulls 2. Tap Pull, then confirm. Pulling ends your turn.' },
+        answer: { h: 'Spring your trap!', p: 'Pickles is pulling. You can answer with a face-down card. Use Suddenly Boneless to stop the pull.' },
+        attack: { h: 'Now attack', p: 'The higher strength wins. Comet has 3 and Nellie has 2. Tap Comet, tap Nellie, then tap Attack.' },
+        playLou: { h: 'You need someone to pull', p: 'A cat can attack or pull each turn, not both. Comet has attacked, so play Warm Laundry Lou.' },
+        playSkidder: { h: 'Some cats do something when played', p: 'Hallway Skidder moves the blanket 1 as soon as you play it. You have the energy, so play it too.' },
+        pullAgain: { h: 'Pull with both', p: 'Lou and Skidder pull 1 each. Tap Pull, then confirm.' },
+        boss: { h: 'Meet your boss card', p: 'Captain Biscuit waits beside your deck. His goal is to move the blanket 4 or more in one pull. Reach it, and you can play him.' },
+        bigPull: { h: 'Go for the goal', p: 'Comet pulls 2, Lou pulls 1 and Skidder pulls 1. That\'s 4! Pull with everyone.' },
+        faceDown: { h: 'What\'s under there?', p: 'Pickles has a face-down card. If it\'s a trap, it could spoil your pull. Send Lou to attack it. The trap won\'t work, but Lou has to sit out a turn.' },
+        playBoss: { h: 'Bring out the boss', p: 'You unlocked Captain Biscuit. Tap him beside your deck, then play him for 2 energy.' },
+        finish: { h: 'Finish it!', p: 'Biscuit pulls 3, Comet pulls 2 and Skidder pulls 1. That\'s enough to win. Pull!' },
+      } satisfies Record<TutorialStepId, { h: string; p: string }> as Record<TutorialStepId, { h: string; p: string }>,
+    },
+    aria: {
+      unit: (name: string, strength: number, pull: number) => `${name}, strength ${strength}, pull ${pull}`,
+      down: 'Face-down card',
+      empty: 'Empty spot',
+      meter: (lead: number) => (lead === 0 ? 'Blanket in the middle' : lead > 0 ? `Blanket ${lead} toward you` : `Blanket ${-lead} toward your opponent`),
+      energy: (n: number) => `${n} energy left`,
+      emote: (e: string) => `Send ${e}`,
+      family: (name: string) => `Cards in ${name}`,
+    },
+  },
   home: {
     playOnline: 'Play online',
     playOnlineHint: 'With someone far away. No accounts, no server.',
@@ -677,6 +1072,9 @@ export const TEXT = {
     joinRoom: 'Join a room',
     playLocal: 'Play on this device',
     playLocalHint: 'Against AI cats, or pass the phone around.',
+    cardGame: 'Blanket Hogs',
+    cardGameHint: 'A card game for two. Play cats, set traps, and pull the blanket to your side.',
+    cardGameOpen: 'Play the card game',
     resume: 'Resume game',
     howTo: 'How to play',
     credits: 'Credits',

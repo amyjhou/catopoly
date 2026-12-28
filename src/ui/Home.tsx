@@ -1,8 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { APP, AUDIO, TEXT } from '../config';
 import { music, soundSettings } from '../audio/audio';
+import { hogs } from '../hogs/session';
 import { hasSave, session } from '../net/session';
 import { Button, Icon, Sheet } from './common';
+import { cardArt } from './hogs/HogCard';
 
 type BeforeInstallPrompt = Event & { prompt: () => Promise<void> };
 
@@ -69,6 +71,19 @@ export function Home() {
           <div className="row">
             <Button onClick={() => session.startLocalSetup()}>{TEXT.home.playLocal}</Button>
           </div>
+        </div>
+      </div>
+
+      <div className="card hog-promo">
+        <div className="hog-promo-art" aria-hidden="true">
+          <img src={cardArt('biscuit')} alt="" />
+          <img src={cardArt('domino')} alt="" />
+          <img src={cardArt('marigold')} alt="" />
+        </div>
+        <div>
+          <h2>{TEXT.home.cardGame}</h2>
+          <p>{TEXT.home.cardGameHint}</p>
+          <Button onClick={() => hogs.open()}>{TEXT.home.cardGameOpen}</Button>
         </div>
       </div>
 

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { TEXT } from '../config';
 import { session } from '../net/session';
+import type { ManualLinks } from '../net/transport';
 import { Button, copyText } from './common';
 
 /** Host side of the copy-paste invite flow. */
-export function ManualHost() {
+export function ManualHost({ api = session }: { api?: { hostManual(): ManualLinks } }) {
   const [invite, setInvite] = useState('');
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
@@ -14,7 +15,7 @@ export function ManualHost() {
     setBusy(true);
     setMsg('');
     try {
-      const code = await session.hostManual().createInvite();
+      const code = await api.hostManual().createInvite();
       setInvite(code);
       await copyText(code);
     } finally {
@@ -24,7 +25,7 @@ export function ManualHost() {
 
   const connect = async () => {
     try {
-      await session.hostManual().acceptReply(reply);
+      await api.hostManual().acceptReply(reply);
       setMsg(TEXT.room.manualConnected);
       setInvite('');
       setReply('');
@@ -61,7 +62,7 @@ export function ManualHost() {
 }
 
 /** Guest side of the copy-paste invite flow. */
-export function ManualGuest() {
+export function ManualGuest({ api = session }: { api?: { joinManual(invite: string): Promise<string> } }) {
   const [invite, setInvite] = useState('');
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,7 +72,7 @@ export function ManualGuest() {
     setBusy(true);
     setMsg('');
     try {
-      const code = await session.joinManual(invite);
+      const code = await api.joinManual(invite);
       setReply(code);
       await copyText(code);
     } catch {

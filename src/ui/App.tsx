@@ -1,22 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { APP, TEXT, UI } from '../config';
 import { unlockAudio } from '../audio/audio';
+import { hogs } from '../hogs/session';
 import { session } from '../net/session';
 import { Button, useSession } from './common';
 import { Home } from './Home';
 import { Setup } from './Setup';
 import { Join } from './Join';
 import { Game } from './Game';
+import { HogsApp } from './hogs/HogsApp';
 
 export function App() {
   const snap = useSession();
+  const cards = useSyncExternalStore(hogs.subscribe, hogs.get);
+  const board = cards.screen === 'off';
   const { needRefresh, updateServiceWorker } = useRegisterSW({ onRegisteredSW: watchForUpdates });
   const [refresh, setRefresh] = needRefresh;
 
-  // Invite links: ?room=CODE opens the join screen.
+  // Invite links: ?room=CODE opens the join screen, and ?cards=CODE the card game's.
   useEffect(() => {
-    const code = new URLSearchParams(location.search).get(APP.roomParam);
+    session.onCardRoom = (room, t, host) => hogs.joinRoom(room, { t, host });
+    const query = new URLSearchParams(location.search);
+    const cardCode = query.get(APP.cardRoomParam);
+    if (cardCode) {
+      hogs.openJoin(cardCode);
+      history.replaceState(null, '', location.pathname);
+      return;
+    }
+    const code = query.get(APP.roomParam);
     if (code) {
       session.openJoin(code);
       history.replaceState(null, '', location.pathname);
@@ -36,11 +48,13 @@ export function App() {
 
   return (
     <>
-      {snap.screen === 'home' && <Home />}
-      {snap.screen === 'setup' && <Setup />}
-      {snap.screen === 'join' && <Join />}
-      {snap.screen === 'game' && snap.game && <Game />}
-      {snap.error && <ErrorToast text={snap.error} />}
+      {board && snap.screen === 'home' && <Home />}
+      {board && snap.screen === 'setup' && <Setup />}
+      {board && snap.screen === 'join' && <Join />}
+      {board && snap.screen === 'game' && snap.game && <Game />}
+      {!board && <HogsApp />}
+      {snap.error && <ErrorToast text={snap.error} onDone={() => session.clearError()} />}
+      {cards.error && <ErrorToast text={cards.error} onDone={() => hogs.clearError()} />}
       {refresh && (
         <div className="update-bar">
           <span>{TEXT.update.ready}</span>
@@ -82,19 +96,19 @@ function watchForUpdates(swUrl: string, reg: ServiceWorkerRegistration | undefin
   window.addEventListener('focus', check);
 }
 
-function ErrorToast({ text }: { text: string }) {
+function ErrorToast({ text, onDone }: { text: string; onDone: () => void }) {
   const [shown, setShown] = useState(true);
   useEffect(() => {
     setShown(true);
     const id = setTimeout(() => {
       setShown(false);
-      session.clearError();
+      onDone();
     }, 3500);
     return () => clearTimeout(id);
   }, [text]);
   if (!shown) return null;
   return (
-    <div className="toast toast-error" role="alert" onClick={() => session.clearError()}>
+    <div className="toast toast-error" role="alert" onClick={onDone}>
       {text}
     </div>
   );

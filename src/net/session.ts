@@ -130,6 +130,8 @@ class Session {
   /** When the screen will have finished playing out the latest moves (ms timestamp). */
   private busyUntil = 0;
   private profile: Profile = loadProfile();
+  /** Called when a room turns out to be for the card game. Takes over the open connection. */
+  onCardRoom?: (code: string, t: Transport, host: string) => void;
 
   subscribe = (cb: () => void) => {
     this.listeners.add(cb);
@@ -190,13 +192,13 @@ class Session {
     this.set({ screen: 'join', role: 'guest', roomCode: code.toUpperCase(), net: 'idle', game: null, me: [this.profile.pid] });
   }
 
-  joinRoom(code: string) {
+  /** `open` is a connection the card game already made to this room's host. */
+  joinRoom(code: string, open?: { t: Transport; host: string }) {
     this.teardown();
     const clean = code.trim().toUpperCase();
     this.set({ role: 'guest', roomCode: clean, net: 'connecting', me: [this.profile.pid], error: null });
-    save(APP.storageKeys.guestSave, { code: clean });
-    const t = roomTransport(clean);
-    this.attachGuest(t);
+    if (clean) save(APP.storageKeys.guestSave, { code: clean });
+    this.attachGuest(open?.t ?? roomTransport(clean), open?.host);
   }
 
   /** Guest: paste an invite code, get a reply code back. */
@@ -446,6 +448,8 @@ class Session {
 
   private onHostMsg(m: GuestMsg, peer: string, t: Transport) {
     if (!m || typeof m !== 'object' || !('t' in m)) return;
+    // Someone looking for a card game: our lobby message already sent them the right way.
+    if ('game' in m) return;
     const { game, lobby } = this.snap;
     switch (m.t) {
       case 'hello': {
@@ -497,16 +501,29 @@ class Session {
   // Network: guest side
   // ---------------------------------------------------------------------
 
-  private attachGuest(t: Transport) {
+  private attachGuest(t: Transport, host?: string) {
     this.transports.push(t);
     const hello = (peer?: string) => t.send({ t: 'hello', pid: this.profile.pid, name: this.profile.name, token: this.profile.token }, peer);
-    t.onPeerJoin((peer) => hello(peer));
+    // False once the card game has taken this connection over.
+    const mine = () => this.transports.includes(t);
+    if (host) hello(host);
+    t.onPeerJoin((peer) => mine() && hello(peer));
     t.onPeerLeave((peer) => {
-      if (peer === this.hostPeer) this.set({ net: 'hostAway' });
+      if (mine() && peer === this.hostPeer) this.set({ net: 'hostAway' });
     });
     t.onMessage((raw, peer) => {
       const m = raw as HostMsg;
-      if (!m || typeof m !== 'object' || !('host' in m)) return;
+      if (!mine() || !m || typeof m !== 'object' || !('host' in m)) return;
+      if ('game' in m && typeof m.game === 'string') {
+        // This room is for the card game, so hand over to it.
+        const code = this.snap.roomCode ?? '';
+        save(APP.storageKeys.guestSave, null);
+        this.transports = this.transports.filter((x) => x !== t);
+        this.set({ manual: null });
+        this.goHome();
+        this.onCardRoom?.(code, t, peer);
+        return;
+      }
       if (this.hostPeer !== peer) {
         this.hostPeer = peer;
         if (m.t !== 'reject') hello(peer);
